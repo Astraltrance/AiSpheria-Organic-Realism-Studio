@@ -1,11 +1,37 @@
 """Local, trusted release ZIP updater. Never extracts arbitrary paths."""
 from pathlib import Path, PurePosixPath
 import zipfile, shutil, tempfile, sys
+import hashlib, json, re, urllib.request
 ROOT=Path(__file__).resolve().parent
-ALLOWED={'app.py','START.bat','LAUNCH.bat','INSTALL.bat','UPDATE.bat','update.py','requirements.txt','README.md','AGENTS.md','CLAUDE.md','ARCHITECTURE.md','ROADMAP.md','TESTING.md','HANDOVER.md','PROJEKT.md','BILDBEHANDLING.md','HUDMASKERING.md','PRESETS.md','UTVECKLING.md'}
+ALLOWED={'RELEASE_NOTES.md','PERFORMANCE.md','app.py','START.bat','LAUNCH.bat','INSTALL.bat','UPDATE.bat','update.py','requirements.txt','README.md','AGENTS.md','CLAUDE.md','ARCHITECTURE.md','ROADMAP.md','TESTING.md','HANDOVER.md','PROJEKT.md','BILDBEHANDLING.md','HUDMASKERING.md','PRESETS.md','UTVECKLING.md'}
 REQUIRED = {'app.py','update.py','requirements.txt','START.bat','LAUNCH.bat','INSTALL.bat','UPDATE.bat'}
 REQUIRED.update('organic_realism/'+name+'.py' for name in
-                '__init__ accelerated ai_skin analysis batch batch_ui diagnostics engine image_io preset_io skin workspace'.split())
+                '__init__ accelerated ai_skin analysis batch batch_ui benchmark calibrate diagnostics engine image_io preset_io skin workspace'.split())
+
+def official_digest(filename):
+    """Read only public metadata for an exact release asset, never upload contents."""
+    match = re.fullmatch(r'AiSpheria-Organic-Realism-Studio-(v[0-9]+\.[0-9]+\.[0-9]+)\.zip', filename)
+    if not match:
+        raise ValueError('Select the original Studio ZIP filename.')
+    url = 'https://api.github.com/repos/Astraltrance/AiSpheria-Organic-Realism-Studio/releases/tags/' + match[1]
+    with urllib.request.urlopen(url,timeout=12) as response:
+        release = json.loads(response.read(2_000_000))
+    if release['tag_name'] != match[1] or release['draft'] or release['prerelease']:
+        raise ValueError('Expected a published stable release.')
+    for asset in release['assets']:
+        digest = asset.get('digest') or ''
+        if asset['name'] == filename and re.fullmatch('sha256:[0-9a-f]{64}',digest):
+            return digest[7:]
+    raise ValueError('No matching official asset checksum.')
+
+
+def verified_install(path, expected, root=ROOT):
+    with open(path,'rb') as archive:
+        if hashlib.file_digest(archive,'sha256').hexdigest() != expected.strip().lower():
+            raise ValueError('Release checksum mismatch')
+        archive.seek(0)
+        return install(archive,root)
+
 
 def install(archive,root=ROOT):
     root=Path(root)
@@ -39,18 +65,16 @@ def install(archive,root=ROOT):
 if __name__=='__main__':
     import tkinter as tk
     from tkinter import filedialog,messagebox,simpledialog
-    import hashlib
     r=tk.Tk(); r.withdraw()
     p=filedialog.askopenfilename(title='Select trusted Studio release ZIP',filetypes=[('ZIP','*.zip')])
     if p:
         try:
-            expected=simpledialog.askstring('Verify update','Enter the SHA-256 from the trusted release page:')
-            if not expected: sys.exit(0)
-            with open(p,'rb') as archive:
-                if hashlib.file_digest(archive,'sha256').hexdigest()!=expected.strip().lower():
-                    raise ValueError('Release checksum mismatch')
-                archive.seek(0)
-                b=install(archive)
+            if messagebox.askyesno('Verify update','Check the official release checksum online at GitHub? Choose No to enter it manually.'):
+                expected=official_digest(Path(p).name)
+            else:
+                expected=simpledialog.askstring('Verify update','Enter the SHA-256 from the trusted release page:')
+                if not expected: sys.exit(0)
+            b=verified_install(p,expected)
             messagebox.showinfo('Updated',f'Backup: {b}\nStart LAUNCH.bat. If dependencies changed, run INSTALL.bat first.')
         except Exception as e: messagebox.showerror('Update failed',str(e)); sys.exit(1)
     r.destroy()

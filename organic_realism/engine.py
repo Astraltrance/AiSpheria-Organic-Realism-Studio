@@ -58,7 +58,7 @@ def grain_mix(s):
 
 
 def luma(x):
-    return x @ np.array([.2126,.7152,.0722], dtype=np.float32)
+    return x[...,0]*.2126 + x[...,1]*.7152 + x[...,2]*.0722
 
 def blur(x,sigma):
     return cv2.GaussianBlur(x,(0,0),max(.15,float(sigma)),borderType=cv2.BORDER_REFLECT101)
@@ -68,9 +68,18 @@ class Engine:
         self.rgb=np.ascontiguousarray(rgb,dtype=np.float32)
         if self.rgb.ndim!=3 or self.rgb.shape[2]!=3: raise ValueError('Expected RGB image')
         self.y=luma(self.rgb); self.scale=scale; self.details={}; self.bands=None
-        self.noise=np.random.default_rng(seed).standard_normal(self.y.shape,dtype=np.float32)
-        self.noise=np.clip(self.noise,-3,3)
-        self.seed=seed; self.texture_cache={}
+        self.seed = seed
+        self._noise = None
+        self._pores = self._grain = None
+        self._pore_key = self._grain_key = None
+
+    @property
+    def noise(self):
+        if self._noise is None:
+            noise = np.random.default_rng(self.seed).standard_normal(self.y.shape,dtype=np.float32)
+            self._noise = np.clip(noise,-3,3,out=noise)
+        return self._noise
+
     def advanced_bands(self):
         """Fixed original-pixel scales, computed only on first advanced render."""
         if self.bands is None:
@@ -90,11 +99,9 @@ class Engine:
             self.bands=(fine*guard,medium*guard,sheen)
         return self.bands
 
-    def synthetic_fields(self,s):
-        """Deterministic procedural fields; no claim of recovering actual pores."""
-        key=(round(s.texture_scale,2),round(s.variation,2),round(s.grain_size,2),round(s.roughness,2))
-        if key not in self.texture_cache:
-            if len(self.texture_cache)>=2: self.texture_cache.clear()
+    def pores(self,s):
+        key = (round(s.texture_scale,2),round(s.variation,2))
+        if key != self._pore_key:
             rng=np.random.default_rng(self.seed+1701)
             n=rng.standard_normal(self.y.shape,dtype=np.float32)
             k=max(.3,key[0]*self.scale)
@@ -106,12 +113,19 @@ class Engine:
             pores=np.clip(pores*3,-1,1)*envelope
             tone=np.clip(4*self.y*(1-self.y),0,1)
             guard=1/(1+(np.abs(self.y-blur(self.y,2*k))/.07)**2)
-            organic=(pores*tone*guard).astype(np.float32)
-            g=blur(self.noise,max(.15,(key[2]-1)*.65*self.scale))
+            self._pores = (pores*tone*guard).astype(np.float32,copy=False)
+            self._pore_key = key
+        return self._pores
+
+    def shaped_grain(self,s):
+        key = (round(s.grain_size,2),round(s.roughness,2))
+        if key != self._grain_key:
+            g=blur(self.noise,max(.15,(key[0]-1)*.65*self.scale))
             g=g/max(float(g.std()),.01)
-            g=(1-key[3]/100)*g+key[3]/100*np.sign(g)*np.abs(g)**1.35
-            self.texture_cache[key]=(organic,np.clip(g,-3,3).astype(np.float32))
-        return self.texture_cache[key]
+            g=(1-key[1]/100)*g+key[1]/100*np.sign(g)*np.abs(g)**1.35
+            self._grain = np.clip(g,-3,3,out=g)
+            self._grain_key = key
+        return self._grain
 
     def render(self,s:Settings,mask=None):
         x=self.rgb; y=self.y
@@ -137,9 +151,10 @@ class Engine:
         if s.fine or s.contrast or s.sheen:
             fine,medium,sheen=self.advanced_bands()
             delta=delta+fine*(1.8*s.fine/100)+medium*(1.1*s.contrast/100)-sheen*(s.sheen/100)
-        if s.organic or s.skin_grain:
-            organic,g=self.synthetic_fields(s)
-            delta=delta+organic*(.055*s.organic/100)+g*(.035*s.skin_grain/100)*np.sqrt(np.clip(4*y*(1-y),0,1))
+        if s.organic:
+            delta = delta + self.pores(s)*(.055*s.organic/100)
+        if s.skin_grain:
+            delta = delta + self.shaped_grain(s)*(.035*s.skin_grain/100)*np.sqrt(np.clip(4*y*(1-y),0,1))
         if mask is not None: delta=delta*np.clip(mask,0,1)
         out=np.clip(x+delta[...,None] if np.ndim(delta) else x+delta,0,1)
         if s.grain:
@@ -147,10 +162,10 @@ class Engine:
             yy=luma(out); weight=.35+.65*np.sqrt(np.maximum(0,4*yy*(1-yy)))
             noise=self.noise
             if s.adaptive or s.grain_size!=1 or s.roughness!=50:
-                _, shaped = self.synthetic_fields(s)
+                shaped = self.shaped_grain(s)
                 mix = grain_mix(s)
                 noise = shaped if mix == 1 else self.noise + mix*(shaped-self.noise)
                 a=s.adaptive/100
                 weight=weight*(1-a)+a*(.15+.85*np.sqrt(np.clip(4*yy*(1-yy),0,1)))*(1-.45*yy)
             out=np.clip(out+(noise*weight*(s.grain/100)*.065)[...,None],0,1)
-        return out.astype(np.float32)
+        return out.astype(np.float32,copy=False)

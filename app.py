@@ -29,7 +29,7 @@ class Studio:
             pass
         except (OSError, ValueError, TypeError, OverflowError, RecursionError) as exc:
             self.preset_error = str(exc)
-        self.root=root; root.title('AiSpheria Organic Realism Studio 0.13.2 — Adaptive Studio'); root.geometry('1250x800'); root.minsize(850,560)
+        self.root=root; root.title('AiSpheria Organic Realism Studio 0.14.0 — Adaptive Studio'); root.geometry('1250x800'); root.minsize(850,560)
         self.original=None; self.engine=None; self.pending=None; self.tkimage=None; self.path=None; self.mask=None; self.preview_mask=None; self.busy=False
         self.base_preset="Realism Master"; self.applying=False; self.zoom=tk.StringVar(value="Fit"); self.full_engine=None; self.display_image=None; self.split=0.5; self.drag_split=False; self.before_display=None; self.after_display=None; self.image_origin=(0,0); self.brush_mode=tk.StringVar(value="Navigate"); self.brush_size=tk.DoubleVar(value=35); self.brush_last=None; self.gesture=None; self.clean_after=None; self.overlay_pending=None
         self.build_workspace()
@@ -434,20 +434,25 @@ class Studio:
         try:
             from organic_realism.workspace import parse_zoom
             fit=self.zoom.get().strip().lower()=='fit'; eng=self.engine; mask=self.preview_mask
+            full = not fit or self.proof_fit.get()
             if not fit:
                 factor = parse_zoom(self.zoom.get()) / 100
                 size = tuple(max(1, round(n*factor)) for n in self.original.size)
                 if size[0]*size[1] > 64_000_000:
                     raise ValueError('Zoomed image too large. Choose lower zoom.')
+            if full:
                 if self.full_engine is None:self.full_engine=Engine(np.asarray(self.original,dtype=np.float32)/255)
                 eng=self.full_engine; mask=np.asarray(self.mask,dtype=np.float32)/255 if self.mask is not None else None
-            before=Image.fromarray(np.rint(eng.rgb*255).astype('uint8'))
+            else:
+                self.full_engine = None
+            before = self.original.copy() if full and fit else (self.original if full else output_image(eng.rgb,None))
             eng.prefer_cuda=self.render_gpu.get()
-            after=Image.fromarray(np.rint(eng.render(self.settings(),mask)*255).astype('uint8'))
+            after=output_image(eng.render(self.settings(),mask),None)
             self.render_backend.config(text=f"Render: {eng.backend}" + (f" (fallback: {eng.cuda_error})" if eng.prefer_cuda and eng.cuda_error else ""))
             w,h=max(1,self.view.winfo_width()),max(1,self.view.winfo_height())
             if fit:
-                before.thumbnail((w,h)); after=after.resize(before.size,Image.Resampling.LANCZOS)
+                before.thumbnail((w,h),Image.Resampling.LANCZOS)
+                after.thumbnail((w,h),Image.Resampling.LANCZOS)
             else:
                 resample=Image.Resampling.NEAREST if factor>=1 else Image.Resampling.LANCZOS
                 before=before.resize(size,resample); after=after.resize(size,resample)

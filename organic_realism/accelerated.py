@@ -1,4 +1,5 @@
 """Optional CUDA arithmetic; OpenCV remains the reference for Gaussian bands."""
+import weakref
 import numpy as np
 from .engine import Engine as CPU, blur, grain_mix
 
@@ -6,8 +7,16 @@ class TensorRenderer:
     def __init__(self, engine, device):
         import torch
         self.t, self.device, self.e = torch, torch.device(device), engine
-        self.x, self.y, self.noise = map(self.upload, (engine.rgb, engine.y, engine.noise))
-        self.details = {}; self.bands = None; self.synthetic = None; self.synthetic_key = None
+        self.x, self.y = map(self.upload, (engine.rgb, engine.y))
+        self.details = {}
+        self.bands = self.noise = None
+        self._fields = {}
+
+    def field(self, name, key, build, settings):
+        if name not in self._fields or self._fields[name][0] != key:
+            self._fields[name] = (key,self.upload(build(settings)))
+        return self._fields[name][1]
+
     def upload(self, a):
         return self.t.as_tensor(np.ascontiguousarray(a), dtype=self.t.float32, device=self.device)
     def render(self, s, mask=None):
@@ -29,21 +38,23 @@ class TensorRenderer:
                 if self.bands is None: self.bands=tuple(map(self.upload,e.advanced_bands()))
                 fine,medium,sheen=self.bands
                 delta=delta+fine*(1.8*s.fine/100)+medium*(1.1*s.contrast/100)-sheen*(s.sheen/100)
-            if s.organic or s.skin_grain or (s.grain and (s.adaptive or s.grain_size!=1 or s.roughness!=50)):
-                key=(s.texture_scale,s.variation,s.grain_size,s.roughness)
-                if key!=self.synthetic_key:
-                    self.synthetic=tuple(map(self.upload,e.synthetic_fields(s))); self.synthetic_key=key
-                organic,g=self.synthetic
-                if s.organic or s.skin_grain: delta=delta+organic*(.055*s.organic/100)+g*(.035*s.skin_grain/100)*(4*y*(1-y)).clamp(0,1).sqrt()
+            if s.organic:
+                pores = self.field('pores',(s.texture_scale,s.variation),e.pores,s)
+                delta = delta + pores*(.055*s.organic/100)
+            if s.skin_grain:
+                grain = self.field('grain',(s.grain_size,s.roughness),e.shaped_grain,s)
+                delta = delta + grain*(.035*s.skin_grain/100)*(4*y*(1-y)).clamp(0,1).sqrt()
             if mask is not None: delta=delta*self.upload(mask).clamp(0,1)
             out=(x+delta[...,None]).clamp(0,1)
             if s.grain:
                 # Explicit weighted sum avoids TF32 matmul precision changes.
                 yy=out[...,0]*.2126+out[...,1]*.7152+out[...,2]*.0722
                 weight=.35+.65*(4*yy*(1-yy)).clamp_min(0).sqrt()
+                if self.noise is None:
+                    self.noise = self.upload(e.noise)
                 noise=self.noise
                 if s.adaptive or s.grain_size!=1 or s.roughness!=50:
-                    shaped = self.synthetic[1]
+                    shaped = self.field('grain',(s.grain_size,s.roughness),e.shaped_grain,s)
                     mix = grain_mix(s)
                     noise = shaped if mix == 1 else self.noise + mix*(shaped-self.noise)
                     a=s.adaptive/100
@@ -61,7 +72,7 @@ class Engine(CPU):
                 if self.accelerator is None:
                     import torch
                     if not torch.cuda.is_available(): raise RuntimeError('CUDA unavailable; install CUDA PyTorch and check driver')
-                    self.accelerator=TensorRenderer(self,'cuda')
+                    self.accelerator=TensorRenderer(weakref.proxy(self),'cuda')
                 result=self.accelerator.render(s,mask)
                 self.backend='CUDA'; return result
             except Exception as exc:

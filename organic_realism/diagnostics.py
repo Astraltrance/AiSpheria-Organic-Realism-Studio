@@ -7,7 +7,7 @@ from .accelerated import Engine
 from . import ai_skin
 
 def main():
-    print('Studio 0.13.2 | Python',sys.version.split()[0],platform.platform())
+    print('Studio 0.14.0 | Python',sys.version.split()[0],platform.platform())
     print('NumPy',np.__version__,'OpenCV',cv2.__version__,'AI ready:',ai_skin.ready())
     if ai_skin.ready():
         try: print('MediaPipe:',ai_skin.run_command([ai_skin.PYTHON,'-c','import mediapipe; print(mediapipe.__version__)'],timeout=30))

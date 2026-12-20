@@ -1,11 +1,11 @@
-# AiSpheria Organic Realism Studio 0.13.2
+# AiSpheria Organic Realism Studio 0.14.0
 
-- Export waits for a valid mask selection. A failed automatic mask requires confirmation to export without local processing. Closing the window waits for active work.
-- Single-image PNG export writes a temporary file before replacing the destination. Single and batch exports preserve alpha.
-- Failed image loads preserve the previous session, including mask undo. Invalid local preset files no longer prevent startup and are protected against accidental replacement.
-- A compact toolbar provides additional commands under More. Zoom accepts bare percentages consistently and checks display size before full rendering.
-- Global grain transitions gradually around roughness 50. Default grain remains unchanged. Custom settings near the default can render differently.
-- The ZIP updater checks required modules, expanded size and a release checksum. The checksum is not a digital signature.
-- Regression tests cover delayed masks, write failures, close handling, preset recovery, toolbar scaling, grain continuity, alpha, batch names and update rollback.
+- Generate noise only when needed. Cache pore texture and shaped grain independently. Release the CUDA renderer when its image engine is discarded.
+- Enable **Full resolution in Fit** to check export detail at the size of the viewport. The faster preview remains the default.
+- Compare local reference images and mask boundaries with the new calibration command. Existing presets keep their settings.
+- Verify the official Studio ZIP against GitHub release metadata or a manually entered SHA-256 before installation. This relies on the trusted release channel and does not provide an independent digital signature.
+- Includes Windows benchmark commands, a reproducible CPU/Tensor parity run and six additional regression tests.
 
-Remaining validation includes physical multi-monitor DPI changes, long-duration memory use, annotated portrait masks and the previously intermittent CPU/Tensor discrepancy.
+Download the named Studio ZIP and extract it to a writable folder. Run INSTALL.bat for a fresh installation and LAUNCH.bat to start. Existing 0.13.2 installations can use Install update with the checksum below. No new runtime dependency is required.
+
+See [performance and quality results](https://github.com/Astraltrance/AiSpheria-Organic-Realism-Studio/blob/v0.14.0/PERFORMANCE.md). Paired Affinity reference exports are still needed for photographic calibration.
