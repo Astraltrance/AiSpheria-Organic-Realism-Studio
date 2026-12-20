@@ -1,0 +1,16 @@
+.venv/
+.ai_venv/
+__pycache__/
+*.py[cod]
+*.bak
+*.tmp
+backup-*/
+models/
+audit/
+*.json
+*.log
+*.zip
+*.png
+*.jpg
+*.webp
+.env

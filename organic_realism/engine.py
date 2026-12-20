@@ -1,0 +1,156 @@
+"""CPU reference implementation; RGB float32 in [0,1]."""
+from dataclasses import dataclass
+import numpy as np
+import cv2
+
+@dataclass(frozen=True)
+class Settings:
+    texture: float = 65
+    radius: float = 4
+    dewax: float = 25
+    grain: float = 20
+    preserve: float = 85
+    highlights: float = 0
+    fine: float = 0
+    contrast: float = 0
+    sheen: float = 0
+    organic: float = 0
+    skin_grain: float = 0
+    adaptive: float = 0
+    grain_size: float = 1
+    roughness: float = 50
+    texture_scale: float = 1
+    variation: float = 50
+
+PRESETS = {
+    'Neutral': Settings(0,4,0,0,100),
+    'V2 Ultra inspired': Settings(60,5.71,48,30,30,48),
+    'Fine Texture': Settings(70,2.5,25,20,85,22),
+    'Clear': Settings(60,5.71,12,15,95,12),
+    'Realism Master': Settings(75,3.5,25,22,85,30),
+    'Extreme': Settings(95,4,40,30,75,60),
+    'Organic Natural': Settings(20,4,0,0,85,8,55,35,45),
+    'Organic Ultra': Settings(35,4,8,0,80,18,80,55,75),
+    'Matte Skin': Settings(15,4,0,0,85,10,35,20,90),
+}
+
+# Approximate translations, not calibrated Affinity equivalents. Grain mapping is provisional.
+AFFINITY_ROWS = {
+    'Original Anti-Plastic': (20.31,5.71,20,3.04),
+    'V2 Soft': (20.31,5.71,20,3.04), 'V2 Medium': (30,5.71,36,4.3),
+    'V2 Strong': (40,5.71,49,5.5), 'V2 Ultra': (48,5.71,60,7.5),
+    'V3 Ultra Natural': (25,5.71,60,7.5), 'V3 Ultra Clean': (25,5.71,60,4.5),
+    'V3 Organic Texture': (25,4,75,7.5), 'V3 Fine Texture': (25,2.5,70,5.5),
+    'V3 Deep De-Plastic': (35,4.5,85,7.5), 'V3 Extreme Recovery': (40,4,95,9),
+    'V3 Realism Master': (25,3.5,75,6),
+    'V4 Clear': (12,5.71,60,0), 'V4 Ultra': (25,5.71,75,0),
+    'V4 Micro': (0,2.5,75,0), 'V4 Dewax': (35,5.71,0,0),
+    'V4 Grain': (0,5.71,0,4.5), 'V4 Analog': (0,5.71,0,7.5), 'V4 Batch': (15,4,65,5.5),
+}
+for name,(h,r,t,g) in AFFINITY_ROWS.items():
+    PRESETS['Affinity '+name] = Settings(t,r,0,g*4,100,h)
+PRESETS['Organic Pore Study'] = Settings(25,4,0,0,85,12,35,20,40,55)
+PRESETS['Photographic Finish'] = Settings(0,4,0,18,100,adaptive=75,grain_size=1.5)
+
+def grain_mix(s):
+    """Fade from the original noise at default settings, without changing skin grain."""
+    return min(1., abs(s.roughness-50)/25 + abs(s.grain_size-1)*2 + s.adaptive/50)
+
+
+def luma(x):
+    return x @ np.array([.2126,.7152,.0722], dtype=np.float32)
+
+def blur(x,sigma):
+    return cv2.GaussianBlur(x,(0,0),max(.15,float(sigma)),borderType=cv2.BORDER_REFLECT101)
+
+class Engine:
+    def __init__(self, rgb, seed=42, scale=1.):
+        self.rgb=np.ascontiguousarray(rgb,dtype=np.float32)
+        if self.rgb.ndim!=3 or self.rgb.shape[2]!=3: raise ValueError('Expected RGB image')
+        self.y=luma(self.rgb); self.scale=scale; self.details={}; self.bands=None
+        self.noise=np.random.default_rng(seed).standard_normal(self.y.shape,dtype=np.float32)
+        self.noise=np.clip(self.noise,-3,3)
+        self.seed=seed; self.texture_cache={}
+    def advanced_bands(self):
+        """Fixed original-pixel scales, computed only on first advanced render."""
+        if self.bands is None:
+            y=self.y
+            b1=blur(y,.9*self.scale)
+            b2=blur(y,3.2*self.scale)
+            b3=blur(y,12*self.scale)
+            fine=y-b1
+            medium=b1-b2
+            # Suppress sharpening around strong edges rather than amplifying halos.
+            edge=np.abs(y-b2)
+            guard=1/(1+(edge/.055)**2)
+            # Positive local luminance deviations (not a physical specular separation).
+            peak=np.maximum(b2-b3-.008,0)
+            weight=np.clip((y-.12)/.40,0,1)
+            sheen=np.minimum(peak*1.6,.18)*weight*guard
+            self.bands=(fine*guard,medium*guard,sheen)
+        return self.bands
+
+    def synthetic_fields(self,s):
+        """Deterministic procedural fields; no claim of recovering actual pores."""
+        key=(round(s.texture_scale,2),round(s.variation,2),round(s.grain_size,2),round(s.roughness,2))
+        if key not in self.texture_cache:
+            if len(self.texture_cache)>=2: self.texture_cache.clear()
+            rng=np.random.default_rng(self.seed+1701)
+            n=rng.standard_normal(self.y.shape,dtype=np.float32)
+            k=max(.3,key[0]*self.scale)
+            # Irregular dark micro-pits with subtle bright rims; spatially varying amplitude.
+            a=blur(n,.65*k); pits=np.maximum(a-.15,0)**2
+            pores=blur(pits,1.3*k)-pits
+            envelope=blur(rng.standard_normal(self.y.shape,dtype=np.float32),max(2,12*k))
+            envelope=np.clip(1+envelope*8*key[1]/100,.25,1.75)
+            pores=np.clip(pores*3,-1,1)*envelope
+            tone=np.clip(4*self.y*(1-self.y),0,1)
+            guard=1/(1+(np.abs(self.y-blur(self.y,2*k))/.07)**2)
+            organic=(pores*tone*guard).astype(np.float32)
+            g=blur(self.noise,max(.15,(key[2]-1)*.65*self.scale))
+            g=g/max(float(g.std()),.01)
+            g=(1-key[3]/100)*g+key[3]/100*np.sign(g)*np.abs(g)**1.35
+            self.texture_cache[key]=(organic,np.clip(g,-3,3).astype(np.float32))
+        return self.texture_cache[key]
+
+    def render(self,s:Settings,mask=None):
+        x=self.rgb; y=self.y
+        r=round(max(.25,s.radius*self.scale),2)
+        if s.texture:
+            if r not in self.details:
+                if len(self.details)>=5: self.details.clear()
+                self.details[r]=y-blur(y,r)
+            d=self.details[r]
+            # Limit sharpening of strong edges; no invented pores.
+            detail=d*(1.15*s.texture/100)/(1+np.abs(d)*12)
+        else: detail=0.
+        t=np.clip((y-.35)/.65,0,1)
+        reduction=.20*(s.dewax/100)*t*t
+        # Preserve brightest whites and reduce global luminance loss.
+        reduction*=1-(s.preserve/100)*np.clip((y-.55)/.45,0,1)
+        # Separate highlight compression; independent of De-wax protection.
+        # Smooth tonal weighting starts in upper midtones, including darker skin.
+        h=np.clip((y-.18)/.72,0,1)
+        h=h*h*(3-2*h)
+        highlight=.32*(s.highlights/100)*h*y
+        delta=detail-reduction-highlight
+        if s.fine or s.contrast or s.sheen:
+            fine,medium,sheen=self.advanced_bands()
+            delta=delta+fine*(1.8*s.fine/100)+medium*(1.1*s.contrast/100)-sheen*(s.sheen/100)
+        if s.organic or s.skin_grain:
+            organic,g=self.synthetic_fields(s)
+            delta=delta+organic*(.055*s.organic/100)+g*(.035*s.skin_grain/100)*np.sqrt(np.clip(4*y*(1-y),0,1))
+        if mask is not None: delta=delta*np.clip(mask,0,1)
+        out=np.clip(x+delta[...,None] if np.ndim(delta) else x+delta,0,1)
+        if s.grain:
+            # Stable, tone-dependent monochrome noise, applied globally.
+            yy=luma(out); weight=.35+.65*np.sqrt(np.maximum(0,4*yy*(1-yy)))
+            noise=self.noise
+            if s.adaptive or s.grain_size!=1 or s.roughness!=50:
+                _, shaped = self.synthetic_fields(s)
+                mix = grain_mix(s)
+                noise = shaped if mix == 1 else self.noise + mix*(shaped-self.noise)
+                a=s.adaptive/100
+                weight=weight*(1-a)+a*(.15+.85*np.sqrt(np.clip(4*yy*(1-yy),0,1)))*(1-.45*yy)
+            out=np.clip(out+(noise*weight*(s.grain/100)*.065)[...,None],0,1)
+        return out.astype(np.float32)
