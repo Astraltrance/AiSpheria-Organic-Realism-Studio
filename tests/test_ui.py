@@ -234,10 +234,16 @@ class TestUI(unittest.TestCase):
 
     def test_zoom_pointer_anchor(self):
         s=self.studio
+        # Both axes must be scrollable regardless of saved workspace geometry.
+        self.root.geometry('1000x700')
+        self.root.update()
         with TemporaryDirectory() as d:
             p=Path(d)/'zoom.png'; Image.new('RGB',(640,480),'tan').save(p); s.open_path(p); s.zoom.set('200%'); s.zoom_changed(); self.root.after_cancel(s.pending); s.render()
+            self.assertGreater(s.before_display.width,s.view.winfo_width())
+            self.assertGreater(s.before_display.height,s.view.winfo_height())
             s.view.xview_moveto(.15); s.view.yview_moveto(.1); x,y=150,100; ox,oy=s.image_origin
             fx=(s.view.canvasx(x)-ox)/s.before_display.width; fy=(s.view.canvasy(y)-oy)/s.before_display.height
+            self.assertTrue(0 < fx < 1 and 0 < fy < 1)
             s.zoom_step(1,SimpleNamespace(x=x,y=y)); self.root.after_cancel(s.pending); s.render(); ox,oy=s.image_origin
             self.assertAlmostEqual((s.view.canvasx(x)-ox)/s.before_display.width,fx,delta=.003)
             self.assertAlmostEqual((s.view.canvasy(y)-oy)/s.before_display.height,fy,delta=.003)
