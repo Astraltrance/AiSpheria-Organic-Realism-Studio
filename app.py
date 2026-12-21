@@ -30,7 +30,7 @@ class Studio:
             pass
         except (OSError, ValueError, TypeError, OverflowError, RecursionError) as exc:
             self.preset_error = str(exc)
-        self.root=root; root.title('AiSpheria Organic Realism Studio 0.17.0 — Adaptive Studio'); root.geometry('1250x800'); root.minsize(850,560)
+        self.root=root; root.title('AiSpheria Organic Realism Studio 0.18.0 — Adaptive Studio'); root.geometry('1250x800'); root.minsize(850,560)
         self.original=None; self.engine=None; self.pending=None; self.tkimage=None; self.path=None; self.mask=None; self.preview_mask=None; self.busy=False
         self.base_preset="Realism Master"; self.applying=False; self.zoom=tk.StringVar(value="Fit"); self.full_engine=None; self.display_image=None; self.split=0.5; self.drag_split=False; self.before_display=None; self.after_display=None; self.image_origin=(0,0); self.brush_mode=tk.StringVar(value="Navigate"); self.brush_size=tk.DoubleVar(value=35); self.brush_last=None; self.gesture=None; self.clean_after=None; self.overlay_pending=None
         self.past, self.future = [], []
@@ -181,7 +181,8 @@ class Studio:
         return replace(s,texture=s.texture*a,dewax=s.dewax*a,grain=s.grain*a,highlights=s.highlights*a,fine=s.fine*a,contrast=s.contrast*a,sheen=s.sheen*a,organic=s.organic*a,skin_grain=s.skin_grain*a,
                        micro_detail=s.micro_detail*a,mid_detail=s.mid_detail*a,
                        even_tone=s.even_tone*a,adaptive_pores=s.adaptive_pores*a,
-                       gloss=s.gloss*a,rolloff=s.rolloff*a,fill=s.fill*a)
+                       gloss=s.gloss*a,rolloff=s.rolloff*a,fill=s.fill*a,
+                       chroma=50+(s.chroma-50)*a,warmth=50+(s.warmth-50)*a,tint=50+(s.tint-50)*a)
     def reset_one(self,key):
         self.values[key].set(getattr(self.presets[self.base_preset],key)); self.slider_changed()
     def save_preset(self):
@@ -342,7 +343,9 @@ class Studio:
             self.gesture=None; self.clean_after=None; self.mask_ticket+=1; self.auto_original=None
             self.original, self.alpha, self.path, self.engine = original, alpha, path, engine
             self.mask=None; self.preview_mask=None; self.full_engine=None; self.before_display=None; self.after_display=None; self.brush_mode.set("Navigate"); self.brush_last=None; self.zoom.set("Fit"); self.last_zoom='Fit'; self.zoom_anchor=None; self.view.xview_moveto(0); self.view.yview_moveto(0)
-            self.schedule(); self.status.config(text=f'{self.path.name} | {self.original.size[0]} × {self.original.size[1]}'); self.show_mask.set(False); self.set_mask_status('Mask: none (global)')
+            self.preset.set('Neutral')
+            self.apply_preset()
+            self.status.config(text=f'{self.path.name} | {self.original.size[0]} × {self.original.size[1]}'); self.show_mask.set(False); self.set_mask_status('Mask: none (global)')
             self.active_mode = 'Global'
             if self.auto_on_open.get() or self.mask_mode.get()=='Manual': self.auto_mask(show=False)
             else: self.mask_mode.set('Global')

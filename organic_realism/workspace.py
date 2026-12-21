@@ -23,7 +23,12 @@ TIPS.update(gloss='Reduce broad bright patches relative to nearby skin. Strong e
             rolloff='Gently compress bright tones above 55% luminance.',
             fill='Lift dark areas while keeping black and limiting channel clipping.',
             glints='Retain small sharp reflections when reducing broad shine or rolling off highlights.')
-ESSENTIAL={'gloss','rolloff','fill','micro_detail','adaptive_pores','dewax','highlights','texture','organic','grain','skin_grain'}
+GROUPS.insert(0,('Skin Chromatics',[
+    ('chroma','Chroma'),('warmth','Cool / warm'),('tint','Green / magenta')]))
+TIPS.update(chroma='50 is neutral. Scale color intensity at fixed luma within the mask.',
+            warmth='50 is neutral. Move left for cooler skin or right for warmer skin.',
+            tint='50 is neutral. Move left for green or right for magenta.')
+ESSENTIAL={'chroma','warmth','tint','gloss','rolloff','fill','micro_detail','adaptive_pores','dewax','highlights','texture','organic','grain','skin_grain'}
 
 def parse_zoom(value):
     n=float(str(value).strip().rstrip('%').strip())
@@ -215,7 +220,7 @@ def build(s):
     try:root.geometry(cfg.get('geometry','1250x800'))
     except (tk.TclError,TypeError):pass
     root.columnconfigure(0,weight=1); root.rowconfigure(2,weight=1)
-    title=ttk.Frame(root,padding=(10,5)); title.grid(row=0,column=0,sticky='ew'); ttk.Label(title,text='AiSpheria',font=('Segoe UI',15,'bold')).pack(side='left'); ttk.Label(title,text='  Organic Realism Studio  ·  V0.17.0',style='Muted.TLabel').pack(side='left'); ttk.Label(title,text='ADAPTIVE STUDIO',style='Heading.TLabel').pack(side='right')
+    title=ttk.Frame(root,padding=(10,5)); title.grid(row=0,column=0,sticky='ew'); ttk.Label(title,text='AiSpheria',font=('Segoe UI',15,'bold')).pack(side='left'); ttk.Label(title,text='  Organic Realism Studio  ·  V0.18.0',style='Muted.TLabel').pack(side='left'); ttk.Label(title,text='ADAPTIVE STUDIO',style='Heading.TLabel').pack(side='right')
     bar=ttk.Frame(root,padding=(5,4)); bar.grid(row=1,column=0,sticky='ew')
     for name,fn,desc in [('Open image',s.open,'Open a portrait or drag it onto the image.'),('Batch…',s.batch_tools,'Process a folder of images.'),('Install update',s.install_update,'Install a trusted release ZIP.')]:button(bar,name,fn,desc).pack(side='left',padx=2)
     s.original_view=tk.BooleanVar(); s.compare=tk.StringVar(value='Split')

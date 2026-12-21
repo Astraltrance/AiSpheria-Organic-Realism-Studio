@@ -29,8 +29,14 @@ class Settings:
     rolloff: float = 0
     fill: float = 0
     glints: float = 85
+    chroma: float = 50
+    warmth: float = 50
+    tint: float = 50
 
 PRESETS = {
+    'Soft Chroma': Settings(0,4,0,0,100,chroma=34),
+    'Warm Skin': Settings(0,4,0,0,100,warmth=68,tint=53),
+    'Cool Skin': Settings(0,4,0,0,100,warmth=35),
     'Neutral': Settings(0,4,0,0,100),
     'V2 Ultra inspired': Settings(60,5.71,48,30,30,48),
     'Fine Texture': Settings(70,2.5,25,20,85,22),
@@ -84,6 +90,30 @@ def grain_mix(s):
 
 def luma(x):
     return x[...,0]*.2126 + x[...,1]*.7152 + x[...,2]*.0722
+
+def chromatics(x, s, mask, xp=np):
+    """Adjust display RGB chroma at fixed Rec.709 luma on NumPy or Torch."""
+    if s.chroma == s.warmth == s.tint == 50:
+        return x
+    y = luma(x)[..., None]
+    delta = (x-y)*((s.chroma-50)*.012)
+    if s.warmth != 50 or s.tint != 50:
+        warm = (s.warmth-50)*.0012
+        pink = (s.tint-50)*.0008
+        red, blue = warm+pink, pink-warm
+        green = -(.2126*red+.0722*blue)/.7152
+        axis = (red, green, blue)
+        vector = np.asarray(axis, dtype=x.dtype) if xp is np else x.new_tensor(axis)
+        delta = delta + (4*y*(1-y))*vector
+    # Shorten the entire correction at the first channel boundary.
+    room = xp.where(delta > 0, 1-x, x)
+    room = xp.where(delta == 0, 1.0, room)
+    limit = xp.amin(room / xp.clip(abs(delta), 1e-12, 1), axis=-1)
+    scale = xp.clip(limit, 0, 1)
+    if mask is not None:
+        scale = scale*xp.clip(mask, 0, 1)
+    return xp.clip(x + delta*scale[..., None], 0, 1)
+
 
 def blur(x,sigma):
     return cv2.GaussianBlur(x,(0,0),max(.15,float(sigma)),borderType=cv2.BORDER_REFLECT101)
@@ -238,6 +268,7 @@ class Engine:
             x = x*(1+gain[...,None])
         if mask is not None: delta=delta*np.clip(mask,0,1)
         out=np.clip(x+delta[...,None] if np.ndim(delta) else x+delta,0,1)
+        out = chromatics(out, s, mask)
         if s.grain:
             # Stable, tone-dependent monochrome noise, applied globally.
             yy=luma(out); weight=.35+.65*np.sqrt(np.maximum(0,4*yy*(1-yy)))

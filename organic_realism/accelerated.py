@@ -1,7 +1,7 @@
 """Optional CUDA arithmetic; OpenCV remains the reference for Gaussian bands."""
 import weakref
 import numpy as np
-from .engine import Engine as CPU, blur, grain_mix, light_gain
+from .engine import Engine as CPU, blur, grain_mix, light_gain, chromatics
 
 class TensorRenderer:
     def __init__(self, engine, device):
@@ -65,6 +65,7 @@ class TensorRenderer:
             if weight_mask is not None:
                 delta = delta*weight_mask
             out=(x+delta[...,None]).clamp(0,1)
+            out = chromatics(out, s, weight_mask, t)
             if s.grain:
                 # Explicit weighted sum avoids TF32 matmul precision changes.
                 yy=out[...,0]*.2126+out[...,1]*.7152+out[...,2]*.0722

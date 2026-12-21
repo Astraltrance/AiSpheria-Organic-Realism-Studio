@@ -1,7 +1,5 @@
-# AiSpheria Organic Realism Studio 0.17.0
+# AiSpheria Organic Realism Studio 0.18.0
 
-Natural Light adds controls for broad shine, highlight roll-off, shadow fill and glint protection. The three new presets are Natural Light, Soft Highlights and Backlit Portrait. The controls work with regional masks, brush edits, history, batch processing and CUDA rendering.
+Opening an image resets the editor to Neutral. A failed open retains the previous session.
 
-The algorithm estimates local brightness differences. It cannot recover missing highlight detail. Keep Global grain at zero to leave unmasked areas untouched.
-
-No new models or Python packages are needed.
+Skin Chromatics adds masked chroma, warmth and tint controls with CPU and CUDA support. Try Soft Chroma, Warm Skin or Cool Skin. Existing presets default to neutral color settings. No new dependencies are required.

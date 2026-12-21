@@ -10,7 +10,7 @@ Preserve identity, keep processing local and reproducible, and protect original 
 | 0.15 | Frequency separation and adaptive texture | Independent masked controls, edge protection, CPU/CUDA agreement, responsive resizing |
 | 0.16 | Anatomical face mapping | Separate facial regions and protect eyes, lips and hair with manual overrides |
 | 0.17 | Natural light and specular processing | Reduce waxy sheen while preserving natural reflections and light direction |
-| 0.18 | Skin chromatics | Separate luminance and color adjustments and measure hue drift |
+| 0.18 | Skin Chromatics & Color Science | Separate luminance and color adjustments and measure hue drift |
 | 0.19 | Photographic and optical realism | Optional grain, highlight roll-off and lens softness with neutral defaults |
 | 0.20 | Automatic processing and quality analysis | Explain proposed settings and require user approval before application |
 | 0.21 | Performance and usability | Profile larger images, latency, memory and multi-monitor DPI |

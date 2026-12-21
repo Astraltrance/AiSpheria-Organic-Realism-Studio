@@ -21,6 +21,29 @@ class TestUI(unittest.TestCase):
     def tearDown(self):
         if hasattr(self,'studio') and self.studio.pending:self.root.after_cancel(self.studio.pending)
         if hasattr(self,'root'):self.root.destroy()
+    def test_open_neutral(self):
+        from unittest.mock import patch
+        s = self.studio
+        s.auto_on_open.set(False)
+        with TemporaryDirectory() as d:
+            for n in range(2):
+                path = Path(d)/f'{n}.png'
+                Image.new('RGB',(90,80),'tan').save(path)
+                s.open_path(path)
+                self.assertEqual(s.preset.get(), 'Neutral')
+                self.assertEqual(s.settings(), PRESETS['Neutral'])
+                self.assertEqual(s.strength.get(), 100)
+                self.assertFalse(s.past or s.future)
+                s.preset.set('Warm Skin')
+                s.apply_preset()
+                s.strength.set(0)
+                self.assertEqual(s.settings(), PRESETS['Neutral'])
+                s.strength.set(100)
+                with patch('app.messagebox.showerror') as error:
+                    s.open_path(path.with_suffix('.missing'))
+                    error.assert_called_once()
+                self.assertEqual(s.settings(), PRESETS['Warm Skin'])
+
     def test_resize_reuses_fit_pixels(self):
         from unittest.mock import patch
         s = self.studio
