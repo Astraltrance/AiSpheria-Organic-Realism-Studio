@@ -29,13 +29,16 @@ class Studio:
             pass
         except (OSError, ValueError, TypeError, OverflowError, RecursionError) as exc:
             self.preset_error = str(exc)
-        self.root=root; root.title('AiSpheria Organic Realism Studio 0.14.0 — Adaptive Studio'); root.geometry('1250x800'); root.minsize(850,560)
+        self.root=root; root.title('AiSpheria Organic Realism Studio 0.15.0 — Adaptive Studio'); root.geometry('1250x800'); root.minsize(850,560)
         self.original=None; self.engine=None; self.pending=None; self.tkimage=None; self.path=None; self.mask=None; self.preview_mask=None; self.busy=False
         self.base_preset="Realism Master"; self.applying=False; self.zoom=tk.StringVar(value="Fit"); self.full_engine=None; self.display_image=None; self.split=0.5; self.drag_split=False; self.before_display=None; self.after_display=None; self.image_origin=(0,0); self.brush_mode=tk.StringVar(value="Navigate"); self.brush_size=tk.DoubleVar(value=35); self.brush_last=None; self.gesture=None; self.clean_after=None; self.overlay_pending=None
         self.build_workspace()
         if self.preset_error:
             self.status.config(text='Invalid user_presets.json. Defaults loaded. Repair the file before saving presets.')
-        self.apply_preset(); self.view.bind('<Configure>',lambda _:self.schedule())
+        self.fit_source = None
+        self.resize_only = False
+        self.apply_preset()
+        self.view.bind('<Configure>', self.schedule_resize)
 
     def build_workspace(self):
         from organic_realism.workspace import build
@@ -168,7 +171,9 @@ class Studio:
         self.brush_cursor()
     def settings(self):
         s=Settings(**{k:v.get() for k,v in self.values.items()}); a=self.strength.get()/100
-        return replace(s,texture=s.texture*a,dewax=s.dewax*a,grain=s.grain*a,highlights=s.highlights*a,fine=s.fine*a,contrast=s.contrast*a,sheen=s.sheen*a,organic=s.organic*a,skin_grain=s.skin_grain*a)
+        return replace(s,texture=s.texture*a,dewax=s.dewax*a,grain=s.grain*a,highlights=s.highlights*a,fine=s.fine*a,contrast=s.contrast*a,sheen=s.sheen*a,organic=s.organic*a,skin_grain=s.skin_grain*a,
+                       micro_detail=s.micro_detail*a,mid_detail=s.mid_detail*a,
+                       even_tone=s.even_tone*a,adaptive_pores=s.adaptive_pores*a)
     def reset_one(self,key):
         self.values[key].set(getattr(self.presets[self.base_preset],key)); self.slider_changed()
     def save_preset(self):
@@ -299,7 +304,16 @@ class Studio:
             if paths:self.open_path(paths[0])
         except Exception as e:messagebox.showerror('Drop failed',str(e))
         return 'copy' 
+    def schedule_resize(self, event=None):
+        if self.engine is None or (self.pending and not self.resize_only):
+            return
+        if self.pending:
+            self.root.after_cancel(self.pending)
+        self.resize_only = True
+        self.pending = self.root.after(150, self.render)
+
     def schedule(self):
+        self.resize_only = False
         if self.pending: self.root.after_cancel(self.pending)
         self.pending=self.root.after(45,self.render)
     def open(self):
@@ -313,6 +327,7 @@ class Studio:
             preview.thumbnail((1200,1200))
             engine = Engine(np.asarray(preview,dtype=np.float32)/255, scale=preview.width/original.width)
             if self.overlay_pending is not None:self.root.after_cancel(self.overlay_pending); self.overlay_pending=None
+            self.fit_source = None
             self.gesture=None; self.clean_after=None; self.mask_ticket+=1; self.auto_original=None; self.mask_undo=[]
             self.original, self.alpha, self.path, self.engine = original, alpha, path, engine
             self.mask=None; self.preview_mask=None; self.full_engine=None; self.before_display=None; self.after_display=None; self.brush_mode.set("Navigate"); self.brush_last=None; self.zoom.set("Fit"); self.last_zoom='Fit'; self.zoom_anchor=None; self.view.xview_moveto(0); self.view.yview_moveto(0)
@@ -429,6 +444,8 @@ class Studio:
     def clear_mask(self):
         self.mask_ticket+=1; self.mask_mode.set("Global"); self.mask=None; self.preview_mask=None; self.show_mask.set(False); self.set_mask_status('Mask: none (global)'); self.schedule()
     def render(self):
+        resize = self.resize_only
+        self.resize_only = False
         self.pending=None
         if self.engine is None or self.gesture=='brush':return
         try:
@@ -440,6 +457,9 @@ class Studio:
                 size = tuple(max(1, round(n*factor)) for n in self.original.size)
                 if size[0]*size[1] > 64_000_000:
                     raise ValueError('Zoomed image too large. Choose lower zoom.')
+            if resize and not fit and self.before_display is not None:
+                self.position_preview(self.before_display)
+                return
             if full:
                 if self.full_engine is None:self.full_engine=Engine(np.asarray(self.original,dtype=np.float32)/255)
                 eng=self.full_engine; mask=np.asarray(self.mask,dtype=np.float32)/255 if self.mask is not None else None
@@ -447,7 +467,13 @@ class Studio:
                 self.full_engine = None
             before = self.original.copy() if full and fit else (self.original if full else output_image(eng.rgb,None))
             eng.prefer_cuda=self.render_gpu.get()
-            after=output_image(eng.render(self.settings(),mask),None)
+            if resize and fit and self.fit_source is not None:
+                after = self.fit_source.copy()
+            else:
+                after = output_image(eng.render(self.settings(),mask),None)
+                self.fit_source = after if fit else None
+                if fit:
+                    after = after.copy()
             self.render_backend.config(text=f"Render: {eng.backend}" + (f" (fallback: {eng.cuda_error})" if eng.prefer_cuda and eng.cuda_error else ""))
             w,h=max(1,self.view.winfo_width()),max(1,self.view.winfo_height())
             if fit:
@@ -458,13 +484,16 @@ class Studio:
                 before=before.resize(size,resample); after=after.resize(size,resample)
             self.clean_after=after
             self.before_display,self.after_display=before,self.with_overlay(after)
-            self.image_origin=(max(0,(w-before.width)//2),max(0,(h-before.height)//2))
-            self.view.configure(scrollregion=(0,0,max(w,before.width),max(h,before.height)))
-            if self.zoom_anchor is not None:
-                fx,fy,x,y=self.zoom_anchor; self.zoom_anchor=None
-                self.view.xview_moveto((self.image_origin[0]+fx*before.width-x)/max(w,before.width)); self.view.yview_moveto((self.image_origin[1]+fy*before.height-y)/max(h,before.height))
-            self.last_zoom=self.zoom.get(); self.zoom_scale_var.set(max(5,min(800,before.width/self.original.width*100))); self.paint_comparison()
+            self.position_preview(before)
         except Exception as e:self.zoom_anchor=None; self.zoom.set(self.last_zoom); self.status.config(text=f'Preview: {e}')
+    def position_preview(self,before):
+        w,h=max(1,self.view.winfo_width()),max(1,self.view.winfo_height())
+        self.image_origin=(max(0,(w-before.width)//2),max(0,(h-before.height)//2))
+        self.view.configure(scrollregion=(0,0,max(w,before.width),max(h,before.height)))
+        if self.zoom_anchor is not None:
+            fx,fy,x,y=self.zoom_anchor; self.zoom_anchor=None
+            self.view.xview_moveto((self.image_origin[0]+fx*before.width-x)/max(w,before.width)); self.view.yview_moveto((self.image_origin[1]+fy*before.height-y)/max(h,before.height))
+        self.last_zoom=self.zoom.get(); self.zoom_scale_var.set(max(5,min(800,before.width/self.original.width*100))); self.paint_comparison()
     def export(self):
         if self.original is None or self.busy:return
         if self.pending_mask == self.mask_ticket:

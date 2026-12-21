@@ -11,6 +11,7 @@ class TensorRenderer:
         self.details = {}
         self.bands = self.noise = None
         self._fields = {}
+        self.frequency = None
 
     def field(self, name, key, build, settings):
         if name not in self._fields or self._fields[name][0] != key:
@@ -38,6 +39,14 @@ class TensorRenderer:
                 if self.bands is None: self.bands=tuple(map(self.upload,e.advanced_bands()))
                 fine,medium,sheen=self.bands
                 delta=delta+fine*(1.8*s.fine/100)+medium*(1.1*s.contrast/100)-sheen*(s.sheen/100)
+            if s.micro_detail or s.mid_detail or s.even_tone or s.adaptive_pores:
+                if self.frequency is None:
+                    self.frequency = tuple(map(self.upload,e.frequency_bands()))
+                high,mid,tone,quiet = self.frequency
+                delta = delta + high*(s.micro_detail*.010) + mid*(s.mid_detail*.006) + tone*(s.even_tone*.006)
+                if s.adaptive_pores:
+                    pores = self.field('pores',(s.texture_scale,s.variation),e.pores,s)
+                    delta = delta + pores*quiet*(s.adaptive_pores*.00055)
             if s.organic:
                 pores = self.field('pores',(s.texture_scale,s.variation),e.pores,s)
                 delta = delta + pores*(.055*s.organic/100)

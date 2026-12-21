@@ -10,9 +10,20 @@ Windows desktop editor for adjusting skin detail, highlights, sheen and grain in
 
 CPU processing works without PyTorch. CUDA requires a compatible PyTorch build installed in .venv and a supported NVIDIA driver. The optional Install AI action downloads MediaPipe, Pillow and the Google selfie segmentation model into a separate local environment and models directory. All Skin requires this model. Face Only can use the basic OpenCV detector when AI is unavailable.
 
+## Frequency Separation in 0.15.0
+
+Start with **Frequency Natural** on a skin mask. Inspect the result at 100% in Split. **Frequency Soft Light** reduces broad variations more strongly. **Adaptive Skin Detail** adds a small amount of synthetic texture. Select Professional to access all four controls.
+
+- **Fine structure** boosts the highest luminance band.
+- **Mid detail** controls the next band independently.
+- **Even tone** attenuates broader variations while retaining the low-frequency base.
+- **Adaptive pores** adds deterministic synthetic texture in smoother areas. Texture scale and variation are shared with Organic Texture.
+
+The engine uses Gaussian scales of 1.15, 4.5 and 16 original pixels, with gradient and local activity protection. The mask blends the final local adjustment. Global mode affects the whole image. Smooth areas outside the face can also receive synthetic texture if included in the mask. Inspect hair, eyes and lips, then use the manual brush to exclude them. These controls start at zero on older presets.
+
 ## Output and updates
 
-Version 0.14.0 preserves PNG alpha on single and batch exports. Output is 8-bit RGB or RGBA. Original metadata, embedded color profiles and higher bit depths are not retained. Keep original files. Global grain also affects areas outside the mask.
+Version 0.15.0 preserves PNG alpha on single and batch exports. Output is 8-bit RGB or RGBA. Original metadata, embedded color profiles and higher bit depths are not retained. Keep original files. Global grain also affects areas outside the mask.
 
 Use **Full resolution in Fit** to render at export resolution before shrinking for display. This costs more time and memory. Turn it off to resume the fast 1200 px preview. Disable the mask overlay and select Processed when comparing with an export. The preview displays RGB without compositing alpha.
 
@@ -37,4 +48,4 @@ Omit --mask for global processing. The optional mask weights the treatment and r
 
     .venv\Scripts\python.exe -B -m organic_realism.calibrate predicted.png annotated.png --masks
 
-These commands read files locally and print JSON. They do not update presets. See [measurements and limitations](PERFORMANCE.md) and [release notes](RELEASE_NOTES.md).
+These commands read files locally and print JSON. They do not update presets. See [0.14 baseline measurements and limitations](PERFORMANCE.md) and [release notes](RELEASE_NOTES.md).

@@ -1,11 +1,10 @@
-# AiSpheria Organic Realism Studio 0.14.0
+# AiSpheria Organic Realism Studio 0.15.0
 
-- Generate noise only when needed. Cache pore texture and shaped grain independently. Release the CUDA renderer when its image engine is discarded.
-- Enable **Full resolution in Fit** to check export detail at the size of the viewport. The faster preview remains the default.
-- Compare local reference images and mask boundaries with the new calibration command. Existing presets keep their settings.
-- Verify the official Studio ZIP against GitHub release metadata or a manually entered SHA-256 before installation. This relies on the trusted release channel and does not provide an independent digital signature.
-- Includes Windows benchmark commands, a reproducible CPU/Tensor parity run and six additional regression tests.
+- Frequency Separation adds Fine structure, Mid detail, Even tone and Adaptive pores. Switch to Professional for all four controls.
+- Try Frequency Natural, Frequency Soft Light or Adaptive Skin Detail. Existing presets keep their previous settings.
+- Resizing reuses the rendered preview after a short delay. Interactive controls use dark backgrounds while pressed.
+- The revised roadmap prioritizes local, identity-preserving image adjustments. Further Affinity calibration is on hold.
 
-Download the named Studio ZIP and extract it to a writable folder. Run INSTALL.bat for a fresh installation and LAUNCH.bat to start. Existing 0.13.2 installations can use Install update with the checksum below. No new runtime dependency is required.
+On three local portraits with All Skin masks, the previous 30 presets matched version 0.14.0 exactly on CPU. All 33 presets produced identical rounded RGB pixels on CPU and CUDA. These checks cover numerical consistency. The preferred appearance remains a creative choice.
 
-See [performance and quality results](https://github.com/Astraltrance/AiSpheria-Organic-Realism-Studio/blob/v0.14.0/PERFORMANCE.md). Paired Affinity reference exports are still needed for photographic calibration.
+Extract the named Studio ZIP into a writable folder and run INSTALL.bat for a fresh installation. Existing 0.14.0 installations can use Install update. No extra runtime dependencies are required.

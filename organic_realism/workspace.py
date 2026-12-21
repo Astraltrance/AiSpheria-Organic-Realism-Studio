@@ -8,7 +8,14 @@ from .engine import Settings
 BG='#17191b'; PANEL='#25282b'; TEXT='#e5e8ed'; MUTED='#a4aab5'; ACCENT='#a9c5b4'
 GROUPS=[('Light & Sheen',[('dewax','De-wax'),('highlights','Highlight reduction'),('preserve','Highlight protection'),('sheen','Local sheen reduction')]),('Skin Detail',[('texture','Microtexture'),('radius','Detail radius'),('fine','Fine detail'),('contrast','Skin contrast')]),('Organic Texture',[('organic','Organic skin texture'),('texture_scale','Texture scale'),('variation','Texture variation')]),('Photographic Grain',[('skin_grain','Skin grain'),('grain','Global grain'),('adaptive','Adaptive global grain'),('grain_size','Grain size'),('roughness','Grain roughness')])]
 TIPS=dict(texture='Enhance existing skin details within the mask.',radius='Radius of existing detail enhancement in image pixels.',dewax='Reduce broad waxy highlights within the mask.',highlights='Reduce bright skin tones independently of highlight protection.',preserve='Protect highlights from De-wax.',sheen='Reduce local bright reflections on skin.',fine='Enhance fine existing texture.',contrast='Enhance medium-scale skin contrast.',organic='Add synthetic skin-like microstructure, not recovered real pores.',texture_scale='Size of synthetic texture.',variation='Variation in synthetic texture strength.',skin_grain='Grain inside the skin mask only.',grain='Film grain across the entire image.',adaptive='Luminance-dependent global grain character.',grain_size='Size of grain.',roughness='Character of grain.')
-ESSENTIAL={'dewax','highlights','texture','organic','grain','skin_grain'}
+GROUPS.insert(1,('Frequency Separation',[
+    ('micro_detail','Fine structure'),('mid_detail','Mid detail'),
+    ('even_tone','Even tone'),('adaptive_pores','Adaptive pores')]))
+TIPS.update(micro_detail='Enhance the finest existing luminance details with edge protection.',
+            mid_detail='Enhance medium-sized details while protecting strong edges.',
+            even_tone='Reduce broad uneven shading while retaining fine skin texture.',
+            adaptive_pores='Add synthetic pores mostly on smooth areas. Texture scale and variation apply.')
+ESSENTIAL={'micro_detail','adaptive_pores','dewax','highlights','texture','organic','grain','skin_grain'}
 
 def parse_zoom(value):
     n=float(str(value).strip().rstrip('%').strip())
@@ -136,6 +143,8 @@ class WorkspaceLayout(ttk.Frame):
         if available<=1:available=max(850,self.winfo_toplevel().winfo_width())
         limit=max(1,available-self.MIN_IMAGE-self.HANDLE)
         actual=min(max(self.min_side,self.preferred_width),self.MAX_SIDE,limit)
+        if self.side.winfo_manager() and int(self.side.cget('width')) == actual:
+            return
         self.side.configure(width=actual)
         self.columnconfigure(1,minsize=self.HANDLE)
         self.columnconfigure(2,minsize=actual)
@@ -166,7 +175,18 @@ class WorkspaceLayout(ttk.Frame):
 def build(s):
     root=s.root; root.configure(bg=BG); style=ttk.Style(root); style.theme_use('clam')
     style.configure('.',background=PANEL,foreground=TEXT,font=('Segoe UI',10),fieldbackground=BG,bordercolor='#44494d',lightcolor=PANEL,darkcolor=PANEL,troughcolor='#3c4145',arrowcolor=TEXT)
-    style.configure('TButton',padding=(6,3)); style.map('TButton',background=[('active','#404a46'),('pressed','#53685a')]); style.map('TCombobox',fieldbackground=[('readonly',BG)],foreground=[('readonly',TEXT)],selectbackground=[('readonly',BG)],selectforeground=[('readonly',TEXT)])
+    states = [('pressed','#40564e'),('active','#35443f'),('selected','#30463e')]
+    for kind in ('TCheckbutton','TRadiobutton','TMenubutton','TEntry','TCombobox'):
+        style.map(kind, background=states, foreground=[('disabled',MUTED),('!disabled',TEXT)])
+    for kind in ('TCheckbutton','TRadiobutton'):
+        style.configure(kind, indicatorbackground=BG, indicatorforeground=TEXT)
+        style.map(kind, indicatorbackground=[('selected','#39785d'),('!selected',BG)])
+    style.map('TEntry',fieldbackground=[('!disabled',BG)],selectbackground=[('focus','#40564e')],selectforeground=[('focus',TEXT)])
+    root.option_add('*Menu.background',PANEL)
+    root.option_add('*Menu.foreground',TEXT)
+    root.option_add('*Menu.activeBackground','#40564e')
+    root.option_add('*Menu.activeForeground',TEXT)
+    style.configure('TButton',padding=(6,3)); style.map('TButton',background=states); style.map('TCombobox',fieldbackground=[('readonly',BG)],foreground=[('readonly',TEXT)],selectbackground=[('readonly',BG)],selectforeground=[('readonly',TEXT)])
     # Slim slider graphics use Tk images, no external assets or dependencies.
     from PIL import Image, ImageDraw, ImageTk
     track=Image.new('RGBA',(7,16)); ImageDraw.Draw(track).rounded_rectangle((0,6,6,9),radius=1,fill='#525a59')
@@ -185,7 +205,7 @@ def build(s):
     try:root.geometry(cfg.get('geometry','1250x800'))
     except (tk.TclError,TypeError):pass
     root.columnconfigure(0,weight=1); root.rowconfigure(2,weight=1)
-    title=ttk.Frame(root,padding=(10,5)); title.grid(row=0,column=0,sticky='ew'); ttk.Label(title,text='AiSpheria',font=('Segoe UI',15,'bold')).pack(side='left'); ttk.Label(title,text='  Organic Realism Studio  ·  V0.14.0',style='Muted.TLabel').pack(side='left'); ttk.Label(title,text='ADAPTIVE STUDIO',style='Heading.TLabel').pack(side='right')
+    title=ttk.Frame(root,padding=(10,5)); title.grid(row=0,column=0,sticky='ew'); ttk.Label(title,text='AiSpheria',font=('Segoe UI',15,'bold')).pack(side='left'); ttk.Label(title,text='  Organic Realism Studio  ·  V0.15.0',style='Muted.TLabel').pack(side='left'); ttk.Label(title,text='ADAPTIVE STUDIO',style='Heading.TLabel').pack(side='right')
     bar=ttk.Frame(root,padding=(5,4)); bar.grid(row=1,column=0,sticky='ew')
     for name,fn,desc in [('Open image',s.open,'Open a portrait or drag it onto the image.'),('Batch…',s.batch_tools,'Process a folder of images.'),('Install update',s.install_update,'Install a trusted release ZIP.')]:button(bar,name,fn,desc).pack(side='left',padx=2)
     s.original_view=tk.BooleanVar(); s.compare=tk.StringVar(value='Split')

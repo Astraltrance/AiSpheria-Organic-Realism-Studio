@@ -21,6 +21,10 @@ class Settings:
     roughness: float = 50
     texture_scale: float = 1
     variation: float = 50
+    micro_detail: float = 0
+    mid_detail: float = 0
+    even_tone: float = 0
+    adaptive_pores: float = 0
 
 PRESETS = {
     'Neutral': Settings(0,4,0,0,100),
@@ -52,6 +56,11 @@ for name,(h,r,t,g) in AFFINITY_ROWS.items():
 PRESETS['Organic Pore Study'] = Settings(25,4,0,0,85,12,35,20,40,55)
 PRESETS['Photographic Finish'] = Settings(0,4,0,18,100,adaptive=75,grain_size=1.5)
 
+PRESETS['Frequency Natural'] = Settings(0,4,0,0,100,micro_detail=28,mid_detail=18,even_tone=14)
+PRESETS['Frequency Soft Light'] = Settings(0,4,0,0,100,micro_detail=16,mid_detail=8,even_tone=42)
+PRESETS['Adaptive Skin Detail'] = Settings(0,4,0,0,100,micro_detail=24,mid_detail=14,even_tone=20,adaptive_pores=32)
+
+
 def grain_mix(s):
     """Fade from the original noise at default settings, without changing skin grain."""
     return min(1., abs(s.roughness-50)/25 + abs(s.grain_size-1)*2 + s.adaptive/50)
@@ -69,6 +78,7 @@ class Engine:
         if self.rgb.ndim!=3 or self.rgb.shape[2]!=3: raise ValueError('Expected RGB image')
         self.y=luma(self.rgb); self.scale=scale; self.details={}; self.bands=None
         self.seed = seed
+        self._frequency = None
         self._noise = None
         self._pores = self._grain = None
         self._pore_key = self._grain_key = None
@@ -98,6 +108,27 @@ class Engine:
             sheen=np.minimum(peak*1.6,.18)*weight*guard
             self.bands=(fine*guard,medium*guard,sheen)
         return self.bands
+
+    def frequency_bands(self):
+        """Guard luminance bands at high-contrast boundaries and busy texture."""
+        if self._frequency is None:
+            y = self.y
+            fine = blur(y,1.15*self.scale)
+            middle = blur(y,4.5*self.scale)
+            base = blur(y,16*self.scale)
+            high = y-fine
+            detail = fine-middle
+            tone = middle-base
+            activity = blur(np.abs(high),2*self.scale)
+            edge = cv2.magnitude(cv2.Sobel(fine,cv2.CV_32F,1,0,scale=.125),
+                                 cv2.Sobel(fine,cv2.CV_32F,0,1,scale=.125))
+            edge = cv2.dilate(edge,np.ones((5,5),np.uint8))
+            guard = 1/(1+(edge/.035)**2+(activity/.04)**2)
+            # Suppress broad changes across strong luminance transitions.
+            wide = guard/(1+(tone/.055)**2+(blur(edge,5*self.scale)/.018)**2)
+            self._frequency = (high*guard,detail*guard,-tone*wide,
+                               guard/(1+(activity/.012)**2))
+        return self._frequency
 
     def pores(self,s):
         key = (round(s.texture_scale,2),round(s.variation,2))
@@ -151,6 +182,11 @@ class Engine:
         if s.fine or s.contrast or s.sheen:
             fine,medium,sheen=self.advanced_bands()
             delta=delta+fine*(1.8*s.fine/100)+medium*(1.1*s.contrast/100)-sheen*(s.sheen/100)
+        if s.micro_detail or s.mid_detail or s.even_tone or s.adaptive_pores:
+            high,mid,tone,quiet = self.frequency_bands()
+            delta = delta + high*(s.micro_detail*.010) + mid*(s.mid_detail*.006) + tone*(s.even_tone*.006)
+            if s.adaptive_pores:
+                delta = delta + self.pores(s)*quiet*(s.adaptive_pores*.00055)
         if s.organic:
             delta = delta + self.pores(s)*(.055*s.organic/100)
         if s.skin_grain:

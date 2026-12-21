@@ -21,6 +21,46 @@ class TestUI(unittest.TestCase):
     def tearDown(self):
         if hasattr(self,'studio') and self.studio.pending:self.root.after_cancel(self.studio.pending)
         if hasattr(self,'root'):self.root.destroy()
+    def test_resize_reuses_fit_pixels(self):
+        from unittest.mock import patch
+        s = self.studio
+        s.auto_on_open.set(False)
+        with TemporaryDirectory() as d:
+            path = Path(d)/'resize.png'
+            Image.new('RGB',(800,600),'tan').save(path)
+            s.open_path(path)
+            self.root.after_cancel(s.pending)
+            s.render()
+            with patch.object(s.engine,'render',wraps=s.engine.render) as engine:
+                for _ in range(10):
+                    s.schedule_resize()
+                self.root.after_cancel(s.pending)
+                s.render()
+                engine.assert_not_called()
+                s.schedule_resize()
+                s.schedule()
+                s.schedule_resize()
+                self.root.after_cancel(s.pending)
+                s.render()
+                engine.assert_called_once()
+
+    def test_dark_pressed_controls(self):
+        from tkinter import ttk
+        style = ttk.Style(self.root)
+        for widget in ('TCheckbutton','TRadiobutton','TMenubutton','TButton'):
+            for state in (('active',),('pressed','active'),('selected',)):
+                rgb = self.root.winfo_rgb(style.lookup(widget,'background',state))
+                self.assertLess(max(rgb),32768)
+
+    def test_frequency_strength(self):
+        s = self.studio
+        s.preset.set('Adaptive Skin Detail')
+        s.apply_preset()
+        self.assertGreater(s.settings().adaptive_pores,0)
+        s.strength.set(0)
+        for key in ('micro_detail','mid_detail','even_tone','adaptive_pores'):
+            self.assertEqual(getattr(s.settings(),key),0)
+
     def test_preset_reset(self):
         s=self.studio; s.preset.set('Clear'); s.apply_preset(); s.values['texture'].set(91); s.slider_changed(); self.assertEqual(s.preset.get(),'Custom'); s.reset_preset(); self.assertEqual(s.preset.get(),'Clear'); self.assertEqual(s.settings(),PRESETS['Clear'])
     def test_drop_zoom(self):
