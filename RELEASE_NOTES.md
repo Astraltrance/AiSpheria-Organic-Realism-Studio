@@ -1,9 +1,7 @@
-# AiSpheria Organic Realism Studio 0.16.0
+# AiSpheria Organic Realism Studio 0.16.1
 
-Choose Protected face or isolate the forehead, cheeks, nose or chin in Mask Tools and Batch. The new options combine facial landmarks with the segmentation model, exclude eyes, eyebrows and lips, and feather boundaries inward. Switching regions reuses the current face map. Use the overlay and brush for manual corrections.
+Undo and Redo are now next to Open image. Press Ctrl+Z to undo and Ctrl+Y or Ctrl+Shift+Z to redo. History covers slider changes, presets, Smart Adjust, brush strokes and mask edits. A continuous drag counts as one edit.
 
-The existing automatic modes and presets remain available. Global grain still applies everywhere. For the new modes, select Install / repair AI after updating. Google Face Landmarker downloads separately and runs locally on CPU. GPU skin segmentation and CUDA rendering remain independent options.
+History is local to the current image and holds up to 50 edits including up to five mask snapshots. New edits clear the redo stack. Exported files and saved presets are unaffected.
 
-Three local portraits yielded five nonempty masks each. Eye, lip and hair sample points were excluded. Two presets per mask passed CPU/CUDA comparison at absolute tolerance 2e-6. These samples do not establish precision on other portraits or complex groups.
-
-Use the named Studio ZIP for Install update. For a fresh installation, extract it to a writable folder and run INSTALL.bat followed by LAUNCH.bat.
+All 107 Windows tests passed. Use the named Studio ZIP for Install update. No new dependencies are required.

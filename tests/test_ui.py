@@ -111,6 +111,64 @@ class TestUI(unittest.TestCase):
             self.assertEqual(s.failed_mask,s.mask_ticket)
             self.assertIsNone(s.mask.getbbox())
 
+    def test_history_drag_and_branch(self):
+        s=self.studio
+        before=s.controls_state()
+        s.begin_drag(None)
+        for value in (10,25,40):
+            s.values['texture'].set(value)
+            s.slider_changed()
+        s.end_drag(None)
+        self.assertEqual(len(s.past),1)
+        s.undo_button.invoke()
+        self.assertEqual(s.controls_state(),before)
+        s.redo_button.invoke()
+        self.assertEqual(s.values['texture'].get(),40)
+        s.history_step()
+        s.preset.set('Clear')
+        s.apply_preset()
+        self.assertTrue(s.redo_button.instate(['disabled']))
+        s.history_step()
+        self.assertEqual(s.controls_state(),before)
+
+    def test_history_keys(self):
+        s=self.studio
+        self.root.geometry('850x560')
+        self.root.update()
+        self.assertTrue(s.undo_button.winfo_ismapped() and s.redo_button.winfo_ismapped())
+        start=s.controls_state()
+        s.strength.set(41)
+        s.slider_changed()
+        s.view.focus_force()
+        self.root.update()
+        for key,expected in [('<Control-z>',start[2]),('<Control-y>',41),
+                             ('<Control-z>',start[2]),('<Control-Shift-Z>',41)]:
+            s.view.event_generate(key)
+            self.root.update()
+            self.assertEqual(s.strength.get(),expected)
+
+    def test_history_mixed(self):
+        s=self.studio
+        s.auto_on_open.set(False)
+        with TemporaryDirectory() as d:
+            p=Path(d)/'edit.png'
+            Image.new('RGB',(90,90),'tan').save(p)
+            s.open_path(p)
+            s.empty_mask()
+            s.apply_suggestion(PRESETS['Frequency Natural'])
+            s.modify_mask('invert')
+            s.history_step()
+            self.assertEqual(s.mask.getextrema(),(0,0))
+            s.history_step()
+            s.history_step()
+            self.assertIsNone(s.mask)
+            for i in range(3):
+                s.history_step(True)
+            self.assertEqual(s.mask.getextrema(),(255,255))
+            self.assertEqual(s.settings(),PRESETS['Frequency Natural'])
+            s.open_path(p)
+            self.assertFalse(s.past or s.future)
+
     def test_preset_reset(self):
         s=self.studio; s.preset.set('Clear'); s.apply_preset(); s.values['texture'].set(91); s.slider_changed(); self.assertEqual(s.preset.get(),'Custom'); s.reset_preset(); self.assertEqual(s.preset.get(),'Clear'); self.assertEqual(s.settings(),PRESETS['Clear'])
     def test_drop_zoom(self):

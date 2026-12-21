@@ -10,6 +10,10 @@ Windows desktop editor for adjusting skin detail, highlights, sheen and grain in
 
 CPU processing works without PyTorch. CUDA requires a compatible PyTorch build installed in .venv and a supported NVIDIA driver. The optional Install AI action downloads MediaPipe, Pillow and the Google selfie segmentation model into a separate local environment and models directory. All Skin requires this model. Face Only can use the basic OpenCV detector when AI is unavailable.
 
+## Undo and Redo in 0.16.1
+
+Use the toolbar next to Open image, Ctrl+Z to undo and Ctrl+Y or Ctrl+Shift+Z to redo. History includes sliders, preset application, Smart Adjust and mask edits. Each drag or brush stroke counts as one step. History holds up to 50 steps including up to five full-size mask snapshots. Opening another image resets history. A new edit clears redo. Changes to exported files and saved presets are outside this history.
+
 ## Anatomical masks in 0.16.0
 
 Open **Mask Tools** and choose **Protected face**, **Forehead**, **Cheeks**, **Nose** or **Chin**. These options also appear in Batch. The original Auto modes are unchanged. If prompted, use **Install / repair AI** to download the Google Face Landmarker model. Studio checks the pinned SHA-256 before use. Model files are separate from the release ZIP.

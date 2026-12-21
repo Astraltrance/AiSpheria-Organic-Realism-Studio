@@ -19,7 +19,7 @@ from organic_realism.preset_io import parse_presets
 
 class Studio:
     def __init__(self,root):
-        self.render_gpu=tk.BooleanVar(value=False); self.root=root; self.presets=dict(PRESETS); self.preset_file=Path(__file__).resolve().parent/'user_presets.json'; self.strength=tk.DoubleVar(value=100); self.show_mask=tk.BooleanVar(value=False); self.auto_on_open=tk.BooleanVar(value=True); self.mask_mode=tk.StringVar(value="Auto – All Skin"); self.prefer_gpu=tk.BooleanVar(value=False); self.mask_ticket=0; self.ai_installing=False; self.auto_original=None; self.mask_undo=[]; self.overlay_opacity=tk.DoubleVar(value=43)
+        self.render_gpu=tk.BooleanVar(value=False); self.root=root; self.presets=dict(PRESETS); self.preset_file=Path(__file__).resolve().parent/'user_presets.json'; self.strength=tk.DoubleVar(value=100); self.show_mask=tk.BooleanVar(value=False); self.auto_on_open=tk.BooleanVar(value=True); self.mask_mode=tk.StringVar(value="Auto – All Skin"); self.prefer_gpu=tk.BooleanVar(value=False); self.mask_ticket=0; self.ai_installing=False; self.auto_original=None; self.overlay_opacity=tk.DoubleVar(value=43)
         self.alpha = None
         self.pending_mask = self.failed_mask = None
         self.face_cache = None
@@ -30,15 +30,21 @@ class Studio:
             pass
         except (OSError, ValueError, TypeError, OverflowError, RecursionError) as exc:
             self.preset_error = str(exc)
-        self.root=root; root.title('AiSpheria Organic Realism Studio 0.16.0 — Adaptive Studio'); root.geometry('1250x800'); root.minsize(850,560)
+        self.root=root; root.title('AiSpheria Organic Realism Studio 0.16.1 — Adaptive Studio'); root.geometry('1250x800'); root.minsize(850,560)
         self.original=None; self.engine=None; self.pending=None; self.tkimage=None; self.path=None; self.mask=None; self.preview_mask=None; self.busy=False
         self.base_preset="Realism Master"; self.applying=False; self.zoom=tk.StringVar(value="Fit"); self.full_engine=None; self.display_image=None; self.split=0.5; self.drag_split=False; self.before_display=None; self.after_display=None; self.image_origin=(0,0); self.brush_mode=tk.StringVar(value="Navigate"); self.brush_size=tk.DoubleVar(value=35); self.brush_last=None; self.gesture=None; self.clean_after=None; self.overlay_pending=None
+        self.past, self.future = [], []
+        self.last_controls = None
+        self.dragging_control = False
+        self.drag_recorded = False
+        self.active_mode = 'Global'
         self.build_workspace()
         if self.preset_error:
             self.status.config(text='Invalid user_presets.json. Defaults loaded. Repair the file before saving presets.')
         self.fit_source = None
         self.resize_only = False
         self.apply_preset()
+        self.reset_history()
         self.view.bind('<Configure>', self.schedule_resize)
 
     def build_workspace(self):
@@ -141,7 +147,7 @@ class Studio:
         if self.drag_split:
             self.gesture='split'; return
         if self.brush_mode.get()!='Navigate' and self.brush_point(e) is not None:
-            self.mask_ticket+=1; self.remember_mask(); self.gesture='brush'; self.brush_last=None; self.show_mask.set(True)
+            self.remember_mask(); self.mask_ticket+=1; self.gesture='brush'; self.brush_last=None; self.show_mask.set(True)
             if self.pending is not None:self.root.after_cancel(self.pending); self.pending=None
             self.brush_paint(e); return
         self.gesture='pan'; self.view.scan_mark(e.x,e.y)
@@ -253,10 +259,12 @@ class Studio:
             self.preset.set(self.base_preset); self.strength.set(100)
             for k,v in vars(self.presets[self.base_preset]).items(): self.values[k].set(v)
         finally:self.applying=False
+        self.record_controls()
         self.schedule()
     def slider_changed(self):
         if self.applying:return
         if self.preset.get()!='Custom':self.preset.set('Custom')
+        self.record_controls()
         self.schedule()
     def zoom_changed(self,event=None):
         from organic_realism.workspace import parse_zoom
@@ -330,12 +338,14 @@ class Studio:
             if self.overlay_pending is not None:self.root.after_cancel(self.overlay_pending); self.overlay_pending=None
             self.fit_source = None
             self.face_cache = None
-            self.gesture=None; self.clean_after=None; self.mask_ticket+=1; self.auto_original=None; self.mask_undo=[]
+            self.gesture=None; self.clean_after=None; self.mask_ticket+=1; self.auto_original=None
             self.original, self.alpha, self.path, self.engine = original, alpha, path, engine
             self.mask=None; self.preview_mask=None; self.full_engine=None; self.before_display=None; self.after_display=None; self.brush_mode.set("Navigate"); self.brush_last=None; self.zoom.set("Fit"); self.last_zoom='Fit'; self.zoom_anchor=None; self.view.xview_moveto(0); self.view.yview_moveto(0)
             self.schedule(); self.status.config(text=f'{self.path.name} | {self.original.size[0]} × {self.original.size[1]}'); self.show_mask.set(False); self.set_mask_status('Mask: none (global)')
+            self.active_mode = 'Global'
             if self.auto_on_open.get() or self.mask_mode.get()=='Manual': self.auto_mask(show=False)
             else: self.mask_mode.set('Global')
+            self.reset_history()
         except Exception as e: messagebox.showerror('Open failed',str(e))
     def load_mask(self):
         if self.original is None:return
@@ -344,25 +354,101 @@ class Studio:
         try:
             m=Image.open(p).convert('L');
             if m.size!=self.original.size: raise ValueError('Mask must match original image dimensions')
-            self.set_mask(m,'External mask'); self.show_mask.set(True); self.schedule()
+            self.remember_mask(); self.mask_mode.set('Manual'); self.set_mask(m,'External mask'); self.show_mask.set(True); self.schedule()
         except Exception as e: messagebox.showerror('Mask failed',str(e))
     def set_mask_status(self,text):
         self.mask_label.configure(text=text)
         self.mask_status.configure(text=text)
     def set_mask(self,m,label):
+        self.active_mode = self.mask_mode.get()
         self.mask_ticket+=1
         self.mask=m
         self.preview_mask=np.asarray(m.resize((self.engine.rgb.shape[1],self.engine.rgb.shape[0]),Image.Resampling.BILINEAR),dtype=np.float32)/255
         self.set_mask_status(label)
         self.schedule()
+    def controls_state(self):
+        return (self.base_preset,self.preset.get(),self.strength.get(),
+                {k:v.get() for k,v in self.values.items()})
+
+    def reset_history(self):
+        self.past.clear()
+        self.future.clear()
+        self.last_controls = self.controls_state()
+        self.refresh_history()
+
+    def refresh_history(self):
+        for button,stack in ((self.undo_button,self.past),(self.redo_button,self.future)):
+            button.state(['!disabled' if stack else 'disabled'])
+
+    def push_edit(self,kind,state):
+        self.past.append((kind,state))
+        self.future.clear()
+        # Limit the total number of steps and expensive full-size mask snapshots.
+        while len(self.past)>50 or sum(k=='mask' for k,_ in self.past)>5:
+            self.past.pop(0)
+        self.refresh_history()
+
+    def begin_drag(self,event):
+        self.dragging_control = True
+        self.drag_recorded = False
+
+    def end_drag(self,event):
+        self.dragging_control = False
+
+    def record_controls(self):
+        current = self.controls_state()
+        if self.last_controls is not None and current != self.last_controls:
+            if not self.dragging_control or not self.drag_recorded:
+                self.push_edit('controls',self.last_controls)
+                self.drag_recorded = True
+        self.last_controls = current
+
+    def mask_state(self):
+        return (self.mask.copy() if self.mask is not None else None,
+                self.active_mode,self.auto_original,self.show_mask.get(),
+                self.mask_ticket in (self.failed_mask,self.pending_mask))
+
     def remember_mask(self):
-        self.mask_undo.append(self.mask.copy() if self.mask is not None else None)
-        self.mask_undo=self.mask_undo[-5:]
+        self.push_edit('mask',self.mask_state())
+
+    def history_step(self,redo=False):
+        if self.gesture=='brush' or self.dragging_control:
+            return 'break'
+        source,target = (self.future,self.past) if redo else (self.past,self.future)
+        if not source:
+            return 'break'
+        kind,state = source.pop()
+        if kind=='controls':
+            target.append((kind,self.controls_state()))
+            self.base_preset,name,strength,values = state
+            self.applying = True
+            try:
+                self.preset.set(name)
+                self.strength.set(strength)
+                for key,value in values.items():
+                    self.values[key].set(value)
+            finally:
+                self.applying = False
+            self.last_controls = state
+            self.schedule()
+        else:
+            target.append((kind,self.mask_state()))
+            mask,mode,self.auto_original,overlay,blocked = state
+            if mask is None:
+                self.clear_mask(record=False)
+            else:
+                self.mask_mode.set(mode)
+                self.show_mask.set(overlay)
+                self.set_mask(mask,'Mask restored' if not blocked else 'Mask incomplete — run Detect again')
+                if blocked:
+                    self.failed_mask = self.mask_ticket
+            self.smart_result = None
+        self.refresh_history()
+        return 'break'
+
     def undo_mask(self):
-        if not self.mask_undo:return
-        m=self.mask_undo.pop()
-        if m is None:self.clear_mask()
-        else:self.set_mask(m,'Mask: undo')
+        return self.history_step()
+
     def reset_mask(self):
         if self.auto_original is not None:
             self.remember_mask(); self.set_mask(self.auto_original.copy(),'Automatic mask restored')
@@ -414,6 +500,8 @@ class Studio:
             if self.mask is None:self.empty_mask()
             else:self.mask_ticket+=1
             return
+        if self.mask_ticket != self.pending_mask:
+            self.remember_mask()
         mapped = mode in anatomy.MODES
         if mapped and (not ai_skin.ready() or not ai_skin.FACE_MODEL.is_file()):
             self.auto_original = None
@@ -476,7 +564,10 @@ class Studio:
             else:
                 if self.compare.get()=='Original':self.compare.set('Processed'); self.compare_changed()
         self.schedule()
-    def clear_mask(self):
+    def clear_mask(self,record=True):
+        if record and self.mask is not None:
+            self.remember_mask()
+        self.active_mode = 'Global'
         self.mask_ticket+=1; self.mask_mode.set("Global"); self.mask=None; self.preview_mask=None; self.show_mask.set(False); self.set_mask_status('Mask: none (global)'); self.schedule()
     def render(self):
         resize = self.resize_only

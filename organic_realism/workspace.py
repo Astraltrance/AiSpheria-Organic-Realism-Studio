@@ -50,6 +50,8 @@ def slider(s,parent,label,var,lo,hi,step,changed,reset=None,description=''):
     row=ttk.Frame(parent); row.pack(fill='x',pady=1); row.columnconfigure(1,weight=1)
     lab=ttk.Label(row,text=label,width=21,font=('Segoe UI',9)); lab.grid(row=0,column=0,sticky='w')
     scale=ttk.Scale(row,style='Adaptive.Horizontal.TScale',from_=lo,to=hi,variable=var,command=lambda _:changed()); scale.grid(row=0,column=1,sticky='ew',padx=4)
+    scale.bind('<ButtonPress-1>',s.begin_drag,add='+')
+    scale.bind('<ButtonRelease-1>',s.end_drag,add='+')
     display=tk.StringVar(value=f'{var.get():.2f}'.rstrip('0').rstrip('.'))
     last_display=[display.get()]
     entry=ttk.Entry(row,width=7,textvariable=display,justify='right'); entry.grid(row=0,column=2)
@@ -206,7 +208,7 @@ def build(s):
     try:root.geometry(cfg.get('geometry','1250x800'))
     except (tk.TclError,TypeError):pass
     root.columnconfigure(0,weight=1); root.rowconfigure(2,weight=1)
-    title=ttk.Frame(root,padding=(10,5)); title.grid(row=0,column=0,sticky='ew'); ttk.Label(title,text='AiSpheria',font=('Segoe UI',15,'bold')).pack(side='left'); ttk.Label(title,text='  Organic Realism Studio  ·  V0.16.0',style='Muted.TLabel').pack(side='left'); ttk.Label(title,text='ADAPTIVE STUDIO',style='Heading.TLabel').pack(side='right')
+    title=ttk.Frame(root,padding=(10,5)); title.grid(row=0,column=0,sticky='ew'); ttk.Label(title,text='AiSpheria',font=('Segoe UI',15,'bold')).pack(side='left'); ttk.Label(title,text='  Organic Realism Studio  ·  V0.16.1',style='Muted.TLabel').pack(side='left'); ttk.Label(title,text='ADAPTIVE STUDIO',style='Heading.TLabel').pack(side='right')
     bar=ttk.Frame(root,padding=(5,4)); bar.grid(row=1,column=0,sticky='ew')
     for name,fn,desc in [('Open image',s.open,'Open a portrait or drag it onto the image.'),('Batch…',s.batch_tools,'Process a folder of images.'),('Install update',s.install_update,'Install a trusted release ZIP.')]:button(bar,name,fn,desc).pack(side='left',padx=2)
     s.original_view=tk.BooleanVar(); s.compare=tk.StringVar(value='Split')
@@ -222,11 +224,18 @@ def build(s):
     menu = tk.Menu(more, tearoff=False)
     more.configure(menu=menu)
     s.toolbar, s.more_menu = bar, menu
+    s.undo_button = button(bar,'Undo',s.history_step,'Undo the last edit (Ctrl+Z)')
+    s.redo_button = button(bar,'Redo',lambda:s.history_step(True),'Redo the last edit (Ctrl+Y or Ctrl+Shift+Z)')
+    for action in (s.undo_button,s.redo_button):
+        action.pack(side='left',before=controls[1],padx=2)
+    root.bind('<Control-z>',lambda e:s.history_step())
+    root.bind('<Control-y>',lambda e:s.history_step(True))
+    root.bind('<Control-Shift-Z>',lambda e:s.history_step(True))
     secondary = [*controls[1:6], *controls[7:]]
     for widget in secondary:
         menu.add_command(label=widget.cget('text'), command=widget.invoke)
     def reflow(event):
-        required = sum(w.winfo_reqwidth()+8 for w in controls) + 10
+        required = sum(w.winfo_reqwidth()+8 for w in controls+[s.undo_button,s.redo_button]) + 10
         compact = event.width < required
         if compact == bool(more.winfo_manager()):
             return
@@ -284,7 +293,7 @@ def build(s):
     s.mask_label=ttk.Label(mask,text='Mask: none (global)',wraplength=330,style='Muted.TLabel'); s.mask_label.pack(anchor='w')
     brush=tip(ttk.Combobox(mask,textvariable=s.brush_mode,values=['Navigate','Add skin','Remove skin'],state='readonly'),'Paint or navigate. Split handle always takes priority.'); brush.pack(fill='x'); brush.bind('<<ComboboxSelected>>',lambda _:s.brush_cursor())
     slider(s,mask,'Brush radius (px)',s.brush_size,5,150,1,s.brush_cursor,None,'Radius in original image pixels.'); slider(s,mask,'Overlay opacity',s.overlay_opacity,0,100,1,s.schedule,None,'Opacity of red display overlay.')
-    for items in [[('Detect / apply',s.auto_mask,'Recalculate the mask using the selected mask mode.'),('Load mask',s.load_mask,'Load a grayscale mask matching original image dimensions.'),('Clear',s.clear_mask,'Remove the mask and switch to Global treatment.')],[('Empty',s.empty_mask,'Start a manual mask with all local effects blocked.'),('Undo',s.undo_mask,'Undo the previous mask edit (up to five steps).'),('Restore',s.reset_mask,'Restore the last automatically detected mask.')],[('Invert',lambda:s.modify_mask('invert'),'Swap treated and protected mask areas.'),('Install / repair AI',s.install_ai,'Install or repair the local AI model. Internet needed only for setup.')]]:
+    for items in [[('Detect / apply',s.auto_mask,'Recalculate the mask using the selected mask mode.'),('Load mask',s.load_mask,'Load a grayscale mask matching original image dimensions.'),('Clear',s.clear_mask,'Remove the mask and switch to Global treatment.')],[('Empty',s.empty_mask,'Start a manual mask with all local effects blocked.'),('Restore',s.reset_mask,'Restore the last automatically detected mask.')],[('Invert',lambda:s.modify_mask('invert'),'Swap treated and protected mask areas.'),('Install / repair AI',s.install_ai,'Install or repair the local AI model. Internet needed only for setup.')]]:
         rr=ttk.Frame(mask); rr.pack(fill='x',pady=2)
         for label,fn,desc in items:button(rr,label,fn,desc).pack(side='left',fill='x',expand=True,padx=1)
     amount=tk.DoubleVar(value=3); slider(s,mask,'Mask radius (px)',amount,1,15,1,lambda:None,None,'Radius used by Feather, Expand and Shrink.')
@@ -362,4 +371,4 @@ def favorite(s):
 def help_window(s):
     w=tk.Toplevel(s.root); w.title('Adaptive Studio · Help'); w.geometry('650x650'); w.configure(bg=PANEL)
     text=tk.Text(w,wrap='word',bg=PANEL,fg=TEXT,padx=14,pady=12,font=('Segoe UI',11)); scroll=ttk.Scrollbar(w,command=text.yview); scroll.pack(side='right',fill='y'); text.pack(fill='both',expand=True); text.configure(yscrollcommand=scroll.set)
-    text.insert('end','ADAPTIVE STUDIO — QUICK GUIDE\n\nOpen or drop an image. Choose a preset, inspect skin mask, compare using Split. Default restores base preset. Smart Adjust analyzes masked skin; Apply as Custom commits suggestions.\n\nWheel over slider: adjust. Shift+wheel: five steps. Type numerical values; Enter commits. Double-click labels or sliders to reset to preset. Wheel over image: zoom around pointer; Fit or type 5–800%. Full resolution in Fit renders at export resolution before resizing. Turn it off for faster edits. Navigate to pan. Add/Remove skin paints the mask; ring shows radius and split line has priority. Tab when image has focus toggles panels. Drag the divider to resize; double-click it or use Reset layout to restore the default width. F1 opens help.\n\nGlobal Grain affects the entire image. All local skin controls respect the mask. CUDA render is independent from GPU mask detection.\n\nMASK TOOLS\n\nProtected face combines skin and facial landmarks. Forehead, Cheeks, Nose and Chin isolate regions across up to five faces. Eyes, brows and lips are excluded. Check the overlay and use Add/Remove skin to correct it. Changing region replaces edits. Install / repair AI downloads the two required models. Global grain still affects protected areas.\n\nAuto – All Skin selects face and body skin; Face Only selects face skin. Manual lets you paint your own mask, and Global treats the entire image. Load mask accepts a grayscale image matching the original dimensions. Empty blocks all local effects until you paint. Clear switches to Global. Undo reverses up to five edits. Restore returns to the last automatic mask. Invert swaps treatment and protection. Feather softens edges, Expand grows and Shrink contracts the mask. The mask radius controls all three. Overlay opacity changes only the display. Install / repair AI sets up the local model; no image upload occurs.\n\nADJUSTMENT REFERENCE\n\n'+'\n\n'.join(f'{label}: {TIPS[key]}' for _,items in GROUPS for key,label in items)); text.configure(state='disabled'); return w
+    text.insert('end','ADAPTIVE STUDIO — QUICK GUIDE\n\nOpen or drop an image. Choose a preset, inspect skin mask, compare using Split. Default restores base preset. Smart Adjust analyzes masked skin; Apply as Custom commits suggestions.\n\nWheel over slider: adjust. Shift+wheel: five steps. Type numerical values; Enter commits. Double-click labels or sliders to reset to preset. Wheel over image: zoom around pointer; Fit or type 5–800%. Full resolution in Fit renders at export resolution before resizing. Turn it off for faster edits. Navigate to pan. Add/Remove skin paints the mask; ring shows radius and split line has priority. Tab when image has focus toggles panels. Drag the divider to resize; double-click it or use Reset layout to restore the default width. F1 opens help.\n\nGlobal Grain affects the entire image. All local skin controls respect the mask. CUDA render is independent from GPU mask detection.\n\nMASK TOOLS\n\nProtected face combines skin and facial landmarks. Forehead, Cheeks, Nose and Chin isolate regions across up to five faces. Eyes, brows and lips are excluded. Check the overlay and use Add/Remove skin to correct it. Changing region replaces edits. Install / repair AI downloads the two required models. Global grain still affects protected areas.\n\nAuto – All Skin selects face and body skin; Face Only selects face skin. Manual lets you paint your own mask, and Global treats the entire image. Load mask accepts a grayscale image matching the original dimensions. Empty blocks all local effects until you paint. Clear switches to Global. Undo (Ctrl+Z) and Redo (Ctrl+Y) cover adjustments and masks. History resets on image change. Restore returns to the last automatic mask. Invert swaps treatment and protection. Feather softens edges, Expand grows and Shrink contracts the mask. The mask radius controls all three. Overlay opacity changes only the display. Install / repair AI sets up the local model; no image upload occurs.\n\nADJUSTMENT REFERENCE\n\n'+'\n\n'.join(f'{label}: {TIPS[key]}' for _,items in GROUPS for key,label in items)); text.configure(state='disabled'); return w
