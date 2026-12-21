@@ -1,5 +1,3 @@
-# AiSpheria Organic Realism Studio 0.18.0
+# AiSpheria Organic Realism Studio 0.19.0
 
-Opening an image resets the editor to Neutral. A failed open retains the previous session.
-
-Skin Chromatics adds masked chroma, warmth and tint controls with CPU and CUDA support. Try Soft Chroma, Warm Skin or Cool Skin. Existing presets default to neutral color settings. No new dependencies are required.
+Photographic & Optical Realism adds masked lens softness, a smooth highlight shoulder and local film grain. Try Portrait Lens, Film Shoulder or Analog Portrait. All changes are optional and support strength, history, presets and batch rendering. CUDA uses the CPU for normalized lens blur and the GPU for compositing and tone processing. No new dependencies are required.

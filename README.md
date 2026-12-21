@@ -10,6 +10,14 @@ Windows desktop editor for adjusting skin detail, highlights, sheen and grain in
 
 CPU processing works without PyTorch. CUDA requires a compatible PyTorch build installed in .venv and a supported NVIDIA driver. The optional Install AI action downloads MediaPipe, Pillow and the Google selfie segmentation model into a separate local environment and models directory. All Skin requires this model. Face Only can use the basic OpenCV detector when AI is unavailable.
 
+## Photographic & Optical Realism in 0.19.0
+
+Try Portrait Lens, Film Shoulder or Analog Portrait. All three new controls start at zero in Neutral and older presets. They respect the active mask. Global treats the entire image.
+
+- Lens softness mixes in a small Gaussian blur of the source before other corrections. It excludes unselected pixels from the blur. Check fine detail at 100% zoom.
+- Film shoulder gently compresses display luma above 65% after color correction. It cannot restore clipped detail. Using Natural Light roll-off as well compounds compression.
+- Film grain (local) adds repeatable monochrome grain strongest in midtones. Existing global grain adds a second layer outside and inside the mask. Grain patterns can differ at preview and export resolutions.
+
 ## Skin Chromatics & Color Science in 0.18.0
 
 Every successful single-image open starts at Neutral with 100% strength and empty history. Batch processing uses its selected settings. Use Protected face to restrict treatment to facial skin.
@@ -58,7 +66,7 @@ The engine uses Gaussian scales of 1.15, 4.5 and 16 original pixels, with gradie
 
 ## Output and updates
 
-Version 0.18.0 preserves PNG alpha on single and batch exports. Output is 8-bit RGB or RGBA. Original metadata, embedded color profiles and higher bit depths are not retained. Keep original files. Global grain also affects areas outside the mask.
+Version 0.19.0 preserves PNG alpha on single and batch exports. Output is 8-bit RGB or RGBA. Original metadata, embedded color profiles and higher bit depths are not retained. Keep original files. Global grain also affects areas outside the mask.
 
 Use **Full resolution in Fit** to render at export resolution before shrinking for display. This costs more time and memory. Turn it off to resume the fast 1200 px preview. Disable the mask overlay and select Processed when comparing with an export. The preview displays RGB without compositing alpha.
 

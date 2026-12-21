@@ -28,7 +28,12 @@ GROUPS.insert(0,('Skin Chromatics',[
 TIPS.update(chroma='50 is neutral. Scale color intensity at fixed luma within the mask.',
             warmth='50 is neutral. Move left for cooler skin or right for warmer skin.',
             tint='50 is neutral. Move left for green or right for magenta.')
-ESSENTIAL={'chroma','warmth','tint','gloss','rolloff','fill','micro_detail','adaptive_pores','dewax','highlights','texture','organic','grain','skin_grain'}
+GROUPS.insert(0,('Photographic & Optical',[
+    ('softness','Lens softness'),('shoulder','Film shoulder'),('film_grain','Film grain (local)')]))
+TIPS.update(softness='Soften fine detail inside the mask without sampling excluded colors.',
+            shoulder='Compress highlights above 65% luma with a smooth curve. Local to the mask.',
+            film_grain='Add repeatable monochrome grain mainly in selected midtones. Global grain adds to this.')
+ESSENTIAL={'softness','shoulder','film_grain','chroma','warmth','tint','gloss','rolloff','fill','micro_detail','adaptive_pores','dewax','highlights','texture','organic','grain','skin_grain'}
 
 def parse_zoom(value):
     n=float(str(value).strip().rstrip('%').strip())
@@ -220,7 +225,7 @@ def build(s):
     try:root.geometry(cfg.get('geometry','1250x800'))
     except (tk.TclError,TypeError):pass
     root.columnconfigure(0,weight=1); root.rowconfigure(2,weight=1)
-    title=ttk.Frame(root,padding=(10,5)); title.grid(row=0,column=0,sticky='ew'); ttk.Label(title,text='AiSpheria',font=('Segoe UI',15,'bold')).pack(side='left'); ttk.Label(title,text='  Organic Realism Studio  ·  V0.18.0',style='Muted.TLabel').pack(side='left'); ttk.Label(title,text='ADAPTIVE STUDIO',style='Heading.TLabel').pack(side='right')
+    title=ttk.Frame(root,padding=(10,5)); title.grid(row=0,column=0,sticky='ew'); ttk.Label(title,text='AiSpheria',font=('Segoe UI',15,'bold')).pack(side='left'); ttk.Label(title,text='  Organic Realism Studio  ·  V0.19.0',style='Muted.TLabel').pack(side='left'); ttk.Label(title,text='ADAPTIVE STUDIO',style='Heading.TLabel').pack(side='right')
     bar=ttk.Frame(root,padding=(5,4)); bar.grid(row=1,column=0,sticky='ew')
     for name,fn,desc in [('Open image',s.open,'Open a portrait or drag it onto the image.'),('Batch…',s.batch_tools,'Process a folder of images.'),('Install update',s.install_update,'Install a trusted release ZIP.')]:button(bar,name,fn,desc).pack(side='left',padx=2)
     s.original_view=tk.BooleanVar(); s.compare=tk.StringVar(value='Split')

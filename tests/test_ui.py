@@ -192,6 +192,17 @@ class TestUI(unittest.TestCase):
             s.open_path(p)
             self.assertFalse(s.past or s.future)
 
+    def test_optical_history_strength(self):
+        s = self.studio
+        s.preset.set('Analog Portrait')
+        s.apply_preset()
+        self.assertEqual(s.settings(), PRESETS['Analog Portrait'])
+        s.strength.set(0)
+        s.slider_changed()
+        self.assertEqual(s.settings(), PRESETS['Neutral'])
+        s.history_step()
+        self.assertEqual(s.settings(), PRESETS['Analog Portrait'])
+
     def test_light_history_strength(self):
         s=self.studio
         s.preset.set('Soft Highlights')

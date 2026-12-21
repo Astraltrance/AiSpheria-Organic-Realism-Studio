@@ -32,8 +32,14 @@ class Settings:
     chroma: float = 50
     warmth: float = 50
     tint: float = 50
+    softness: float = 0
+    shoulder: float = 0
+    film_grain: float = 0
 
 PRESETS = {
+    'Portrait Lens': Settings(0,4,0,0,100,softness=35),
+    'Film Shoulder': Settings(0,4,0,0,100,shoulder=55),
+    'Analog Portrait': Settings(0,4,0,0,100,softness=22,shoulder=38,film_grain=24),
     'Soft Chroma': Settings(0,4,0,0,100,chroma=34),
     'Warm Skin': Settings(0,4,0,0,100,warmth=68,tint=53),
     'Cool Skin': Settings(0,4,0,0,100,warmth=35),
@@ -117,6 +123,24 @@ def chromatics(x, s, mask, xp=np):
 
 def blur(x,sigma):
     return cv2.GaussianBlur(x,(0,0),max(.15,float(sigma)),borderType=cv2.BORDER_REFLECT101)
+
+def film_response(x, s, mask, noise, xp=np):
+    """Continuous shoulder above 65% luma, then midtone-weighted grain."""
+    if not (s.shoulder or s.film_grain):
+        return x
+    y = luma(x)
+    weight = 1.0 if mask is None else xp.clip(mask, 0, 1)
+    if s.shoulder:
+        excess = xp.clip(y-.65, 0, 1)
+        compressed = excess/(1 + .02*s.shoulder*excess)
+        gain = 1 - weight*(excess-compressed)/xp.clip(y, .65, 1)
+        x = x*gain[..., None]
+        y = y*gain
+    if s.film_grain:
+        amplitude = weight*(.00032*s.film_grain)*4*y*(1-y)
+        x = xp.clip(x + (noise*amplitude)[..., None], 0, 1)
+    return x
+
 
 class Engine:
     def __init__(self, rgb, seed=42, scale=1.):
@@ -228,8 +252,21 @@ class Engine:
             self._grain_key = key
         return self._grain
 
+    def lens_delta(self, mask):
+        """Normalize the lens kernel over selected pixels to avoid color bleed."""
+        sigma = 1.25*self.scale
+        if mask is None:
+            return blur(self.rgb, sigma)-self.rgb
+        m = np.clip(np.asarray(mask, dtype=np.float32), 0, 1)
+        support = blur(m, sigma)
+        soft = blur(self.rgb*m[..., None], sigma)
+        soft /= np.maximum(support, 1e-8)[..., None]
+        return (soft-self.rgb)*m[..., None]
+
     def render(self,s:Settings,mask=None):
         x=self.rgb; y=self.y
+        if s.softness:
+            x = x + (.006*s.softness)*self.lens_delta(mask)
         r=round(max(.25,s.radius*self.scale),2)
         if s.texture:
             if r not in self.details:
@@ -269,6 +306,7 @@ class Engine:
         if mask is not None: delta=delta*np.clip(mask,0,1)
         out=np.clip(x+delta[...,None] if np.ndim(delta) else x+delta,0,1)
         out = chromatics(out, s, mask)
+        out = film_response(out, s, mask, self.noise if s.film_grain else None)
         if s.grain:
             # Stable, tone-dependent monochrome noise, applied globally.
             yy=luma(out); weight=.35+.65*np.sqrt(np.maximum(0,4*yy*(1-yy)))

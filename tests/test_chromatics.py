@@ -71,5 +71,17 @@ class PrivatePortraits(unittest.TestCase):
                     if name == 'Soft Chroma':
                         drift = hue_drift(x[m>.5],y[m>.5])
                         self.assertLess(drift,.002)
+                for name in ('Portrait Lens','Film Shoulder','Analog Portrait'):
+                    y = e.render(PRESETS[name],m)
+                    np.testing.assert_array_equal(y[m==0], x[m==0])
+                    self.assertTrue(np.isfinite(y).all())
+                    if name == 'Film Shoulder':
+                        low = luma(x) <= .65
+                        np.testing.assert_array_equal(y[low], x[low])
+                        self.assertTrue((y <= x).all())
+                        if ((m>.5) & (luma(x)>.66)).any():
+                            self.assertLess((y-x).min(), 0)
+                    else:
+                        self.assertGreater(abs(y-x).max(), 0)
                 d = e.render(PRESETS['Soft Highlights'],m)-x
                 print(f'Portrait {i} hue {drift:.6f} degrees, Soft Highlights mean RGB change {abs(d[m>.5]).mean()*255:.3f}')
