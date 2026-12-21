@@ -1,5 +1,6 @@
 """Optional MediaPipe worker. Isolated environment protects the Studio OpenCV installation."""
 from pathlib import Path
+import json
 import hashlib, os, subprocess, sys, tempfile, urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -9,6 +10,28 @@ URL = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_mu
 SHA256 = 'c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0'
 PYTHON = ENV / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
 READY = ENV / 'studio-ai-ready'
+
+
+FACE_MODEL = ROOT / 'models' / 'face_landmarker.task'
+FACE_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'
+FACE_HASH = '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff'
+
+
+def install_face_model():
+    MODEL.parent.mkdir(exist_ok=True)
+    if FACE_MODEL.exists() and hashlib.sha256(FACE_MODEL.read_bytes()).hexdigest() == FACE_HASH:
+        return
+    with urllib.request.urlopen(FACE_URL,timeout=60) as response:
+        data = response.read(8_000_001)
+    if hashlib.sha256(data).hexdigest() != FACE_HASH:
+        raise RuntimeError('Face model checksum mismatch')
+    with tempfile.NamedTemporaryFile(dir=MODEL.parent,delete=False) as handle:
+        temp = Path(handle.name)
+    try:
+        temp.write_bytes(data)
+        temp.replace(FACE_MODEL)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 def ready():
@@ -42,6 +65,7 @@ def setup():
     # Smoke test actual inference before marking installation ready.
     run_command([PYTHON, __file__, 'check', MODEL], timeout=120)
     READY.write_text('1', encoding='ascii')
+    install_face_model()
 
 
 def normalize_labels(labels):
@@ -103,6 +127,41 @@ def detect(image, face_only=False, gpu=False):
         return mask.filter(ImageFilter.GaussianBlur(max(.5, max(image.size)/1000))), backend.splitlines()[-1]
 
 
+def landmarks(source, destination, model):
+    import mediapipe as mp
+    vision = mp.tasks.vision
+    opts = vision.FaceLandmarkerOptions(
+        base_options=mp.tasks.BaseOptions(model_asset_path=str(model)), num_faces=5)
+    with vision.FaceLandmarker.create_from_options(opts) as detector:
+        faces = detector.detect(mp.Image.create_from_file(str(source))).face_landmarks
+        coords = [[[point.x,point.y] for point in face] for face in faces]
+    Path(destination).write_text(json.dumps(coords), encoding='utf-8')
+
+
+def map_faces(image, gpu=False):
+    from PIL import Image
+    import numpy as np
+    from .anatomy import build_masks
+    if not ready() or not FACE_MODEL.is_file():
+        raise RuntimeError('Use Mask Tools → Install / repair AI to install both models.')
+    for model,digest in ((MODEL,SHA256),(FACE_MODEL,FACE_HASH)):
+        if hashlib.sha256(model.read_bytes()).hexdigest() != digest:
+            raise RuntimeError('Model checksum mismatch. Repair AI before continuing.')
+    with tempfile.TemporaryDirectory(prefix='studio-map-') as folder:
+        src,dst,points = [Path(folder)/name for name in ('input.png','labels.png','points.json')]
+        small = image.copy()
+        small.thumbnail((1024,1024))
+        small.save(src)
+        backend = run_command([PYTHON,__file__,'map',src,dst,MODEL,points,FACE_MODEL,
+                               'gpu' if gpu else 'cpu'],timeout=120)
+        with Image.open(dst) as raw:
+            labels = normalize_labels(np.asarray(raw))
+            if raw.size != small.size:
+                raise ValueError('Segmentation size mismatch')
+            masks = build_masks(labels,json.loads(points.read_text(encoding='utf-8')))
+        return masks,backend.splitlines()[-1]+' skin / CPU landmarks'
+
+
 if __name__ == '__main__':
     from PIL import Image
     if sys.argv[1] == 'check':
@@ -110,5 +169,9 @@ if __name__ == '__main__':
             src, dst = Path(d)/'input.png', Path(d)/'labels.png'
             Image.new('RGB',(256,256),'gray').save(src)
             print(inference(src,dst,sys.argv[2]))
+    elif sys.argv[1] == 'map':
+        backend = inference(*sys.argv[2:5],gpu=sys.argv[7]=='gpu')
+        landmarks(sys.argv[2],sys.argv[5],sys.argv[6])
+        print(backend)
     elif sys.argv[1] == 'infer':
         print(inference(*sys.argv[2:5],gpu=len(sys.argv)>5 and sys.argv[5]=='gpu'))

@@ -1,10 +1,9 @@
-# AiSpheria Organic Realism Studio 0.15.0
+# AiSpheria Organic Realism Studio 0.16.0
 
-- Frequency Separation adds Fine structure, Mid detail, Even tone and Adaptive pores. Switch to Professional for all four controls.
-- Try Frequency Natural, Frequency Soft Light or Adaptive Skin Detail. Existing presets keep their previous settings.
-- Resizing reuses the rendered preview after a short delay. Interactive controls use dark backgrounds while pressed.
-- The revised roadmap prioritizes local, identity-preserving image adjustments. Further Affinity calibration is on hold.
+Choose Protected face or isolate the forehead, cheeks, nose or chin in Mask Tools and Batch. The new options combine facial landmarks with the segmentation model, exclude eyes, eyebrows and lips, and feather boundaries inward. Switching regions reuses the current face map. Use the overlay and brush for manual corrections.
 
-On three local portraits with All Skin masks, the previous 30 presets matched version 0.14.0 exactly on CPU. All 33 presets produced identical rounded RGB pixels on CPU and CUDA. These checks cover numerical consistency. The preferred appearance remains a creative choice.
+The existing automatic modes and presets remain available. Global grain still applies everywhere. For the new modes, select Install / repair AI after updating. Google Face Landmarker downloads separately and runs locally on CPU. GPU skin segmentation and CUDA rendering remain independent options.
 
-Extract the named Studio ZIP into a writable folder and run INSTALL.bat for a fresh installation. Existing 0.14.0 installations can use Install update. No extra runtime dependencies are required.
+Three local portraits yielded five nonempty masks each. Eye, lip and hair sample points were excluded. Two presets per mask passed CPU/CUDA comparison at absolute tolerance 2e-6. These samples do not establish precision on other portraits or complex groups.
+
+Use the named Studio ZIP for Install update. For a fresh installation, extract it to a writable folder and run INSTALL.bat followed by LAUNCH.bat.

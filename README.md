@@ -10,6 +10,16 @@ Windows desktop editor for adjusting skin detail, highlights, sheen and grain in
 
 CPU processing works without PyTorch. CUDA requires a compatible PyTorch build installed in .venv and a supported NVIDIA driver. The optional Install AI action downloads MediaPipe, Pillow and the Google selfie segmentation model into a separate local environment and models directory. All Skin requires this model. Face Only can use the basic OpenCV detector when AI is unavailable.
 
+## Anatomical masks in 0.16.0
+
+Open **Mask Tools** and choose **Protected face**, **Forehead**, **Cheeks**, **Nose** or **Chin**. These options also appear in Batch. The original Auto modes are unchanged. If prompted, use **Install / repair AI** to download the Google Face Landmarker model. Studio checks the pinned SHA-256 before use. Model files are separate from the release ZIP.
+
+The skin segmenter identifies facial skin. Face Landmarker runs on CPU and defines the outlines of up to five faces. Studio intersects those outlines with facial skin, excludes eyes, eyebrows and lips, then softens boundaries inward. All detected faces share the selected region. The first mapping runs in a local worker. Switching regions reuses the result for the current image and mask backend. Intermediate files are temporary.
+
+Use **Show mask overlay** to inspect the result. Add skin and Remove skin override the mask, including protected areas. Undo reverses edits and Restore returns to the automatic mask. Switching regions replaces edits. For fully local changes, set Global grain to zero. A missing face leaves local adjustments blocked and batch skips that image with an error.
+
+Small faces, profile views, glasses, hair across the face and strong shadows can affect detection. The inference image is limited to 1024 pixels on its longest side. Region outlines are approximations. Check fine edges at 100% before export.
+
 ## Frequency Separation in 0.15.0
 
 Start with **Frequency Natural** on a skin mask. Inspect the result at 100% in Split. **Frequency Soft Light** reduces broad variations more strongly. **Adaptive Skin Detail** adds a small amount of synthetic texture. Select Professional to access all four controls.
@@ -23,7 +33,7 @@ The engine uses Gaussian scales of 1.15, 4.5 and 16 original pixels, with gradie
 
 ## Output and updates
 
-Version 0.15.0 preserves PNG alpha on single and batch exports. Output is 8-bit RGB or RGBA. Original metadata, embedded color profiles and higher bit depths are not retained. Keep original files. Global grain also affects areas outside the mask.
+Version 0.16.0 preserves PNG alpha on single and batch exports. Output is 8-bit RGB or RGBA. Original metadata, embedded color profiles and higher bit depths are not retained. Keep original files. Global grain also affects areas outside the mask.
 
 Use **Full resolution in Fit** to render at export resolution before shrinking for display. This costs more time and memory. Turn it off to resume the fast 1200 px preview. Disable the mask overlay and select Processed when comparing with an export. The preview displays RGB without compositing alpha.
 

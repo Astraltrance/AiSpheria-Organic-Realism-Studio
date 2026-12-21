@@ -5,7 +5,7 @@ from threading import Event
 import numpy as np
 from PIL import Image
 from .image_io import read_image, output_image
-from . import ai_skin
+from . import ai_skin, anatomy
 from .skin import detect_skin
 from .accelerated import Engine
 from .analysis import analyze, recommend
@@ -39,6 +39,12 @@ def discover(folder, output):
 
 def mask_for(image, options):
     if options.mode=='Global': return None,'Global'
+    if options.mode in anatomy.MODES:
+        masks,backend = ai_skin.map_faces(image,options.mask_gpu)
+        mask = anatomy.select(masks,options.mode,image.size)
+        if not mask.getbbox():
+            raise ValueError('No mapped skin detected')
+        return mask,backend
     if options.mode not in ('Auto – All Skin','Auto – Face Only'): raise ValueError('Unsupported batch mask mode')
     if ai_skin.ready():
         mask,backend=ai_skin.detect(image, options.mode=='Auto – Face Only',options.mask_gpu)

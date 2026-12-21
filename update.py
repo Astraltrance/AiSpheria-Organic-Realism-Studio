@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parent
 ALLOWED={'RELEASE_NOTES.md','PERFORMANCE.md','app.py','START.bat','LAUNCH.bat','INSTALL.bat','UPDATE.bat','update.py','requirements.txt','README.md','AGENTS.md','CLAUDE.md','ARCHITECTURE.md','ROADMAP.md','TESTING.md','HANDOVER.md','PROJEKT.md','BILDBEHANDLING.md','HUDMASKERING.md','PRESETS.md','UTVECKLING.md'}
 REQUIRED = {'app.py','update.py','requirements.txt','START.bat','LAUNCH.bat','INSTALL.bat','UPDATE.bat'}
 REQUIRED.update('organic_realism/'+name+'.py' for name in
-                '__init__ accelerated ai_skin analysis batch batch_ui benchmark calibrate diagnostics engine image_io preset_io skin workspace'.split())
+                '__init__ accelerated ai_skin anatomy analysis batch batch_ui benchmark calibrate diagnostics engine image_io preset_io skin workspace'.split())
 
 def official_digest(filename):
     """Read only public metadata for an exact release asset, never upload contents."""

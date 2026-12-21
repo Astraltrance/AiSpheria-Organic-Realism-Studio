@@ -13,7 +13,7 @@ from pathlib import Path
 from organic_realism import Settings, PRESETS
 from organic_realism.accelerated import Engine
 from organic_realism.skin import detect_skin
-from organic_realism import ai_skin
+from organic_realism import ai_skin, anatomy
 from organic_realism.image_io import read_image, output_image, save_png
 from organic_realism.preset_io import parse_presets
 
@@ -22,6 +22,7 @@ class Studio:
         self.render_gpu=tk.BooleanVar(value=False); self.root=root; self.presets=dict(PRESETS); self.preset_file=Path(__file__).resolve().parent/'user_presets.json'; self.strength=tk.DoubleVar(value=100); self.show_mask=tk.BooleanVar(value=False); self.auto_on_open=tk.BooleanVar(value=True); self.mask_mode=tk.StringVar(value="Auto – All Skin"); self.prefer_gpu=tk.BooleanVar(value=False); self.mask_ticket=0; self.ai_installing=False; self.auto_original=None; self.mask_undo=[]; self.overlay_opacity=tk.DoubleVar(value=43)
         self.alpha = None
         self.pending_mask = self.failed_mask = None
+        self.face_cache = None
         self.preset_error = None
         try:
             self.presets.update(parse_presets(self.preset_file.read_text(encoding='utf-8'), local=True))
@@ -29,7 +30,7 @@ class Studio:
             pass
         except (OSError, ValueError, TypeError, OverflowError, RecursionError) as exc:
             self.preset_error = str(exc)
-        self.root=root; root.title('AiSpheria Organic Realism Studio 0.15.0 — Adaptive Studio'); root.geometry('1250x800'); root.minsize(850,560)
+        self.root=root; root.title('AiSpheria Organic Realism Studio 0.16.0 — Adaptive Studio'); root.geometry('1250x800'); root.minsize(850,560)
         self.original=None; self.engine=None; self.pending=None; self.tkimage=None; self.path=None; self.mask=None; self.preview_mask=None; self.busy=False
         self.base_preset="Realism Master"; self.applying=False; self.zoom=tk.StringVar(value="Fit"); self.full_engine=None; self.display_image=None; self.split=0.5; self.drag_split=False; self.before_display=None; self.after_display=None; self.image_origin=(0,0); self.brush_mode=tk.StringVar(value="Navigate"); self.brush_size=tk.DoubleVar(value=35); self.brush_last=None; self.gesture=None; self.clean_after=None; self.overlay_pending=None
         self.build_workspace()
@@ -328,6 +329,7 @@ class Studio:
             engine = Engine(np.asarray(preview,dtype=np.float32)/255, scale=preview.width/original.width)
             if self.overlay_pending is not None:self.root.after_cancel(self.overlay_pending); self.overlay_pending=None
             self.fit_source = None
+            self.face_cache = None
             self.gesture=None; self.clean_after=None; self.mask_ticket+=1; self.auto_original=None; self.mask_undo=[]
             self.original, self.alpha, self.path, self.engine = original, alpha, path, engine
             self.mask=None; self.preview_mask=None; self.full_engine=None; self.before_display=None; self.after_display=None; self.brush_mode.set("Navigate"); self.brush_last=None; self.zoom.set("Fit"); self.last_zoom='Fit'; self.zoom_anchor=None; self.view.xview_moveto(0); self.view.yview_moveto(0)
@@ -384,10 +386,15 @@ class Studio:
         refresh_sections(self)
     def install_ai(self):
         if self.ai_installing:return
-        if not messagebox.askyesno('AI skin model','Download MediaPipe and its model into a separate local environment? Internet is needed for installation only.'):return
+        if not messagebox.askyesno('AI skin model','Download MediaPipe, the skin model and Face Landmarker into a separate local environment? Internet is needed for installation only.'):return
         self.ai_installing=True; self.status.config(text='Installing AI model…'); results=queue.Queue()
         def work():
-            try:ai_skin.setup(); results.put(None)
+            try:
+                if ai_skin.ready() and not ai_skin.FACE_MODEL.exists():
+                    ai_skin.install_face_model()
+                else:
+                    ai_skin.setup()
+                results.put(None)
             except Exception as e:results.put(str(e))
         def poll():
             try:err=results.get_nowait()
@@ -395,7 +402,9 @@ class Studio:
             self.ai_installing=False
             if err:self.status.config(text='AI setup failed'); messagebox.showerror('AI installation',err)
             else:
-                self.status.config(text='AI skin model ready'); self.mask_mode.set('Auto – All Skin'); self.auto_mask()
+                self.status.config(text='AI models ready'); self.face_cache = None
+                if self.mask_mode.get() in anatomy.MODES or self.mask_mode.get().startswith('Auto'):
+                    self.auto_mask()
         threading.Thread(target=work,daemon=True).start(); poll()
     def auto_mask(self,show=True):
         if self.original is None:return
@@ -404,6 +413,12 @@ class Studio:
         if mode=='Manual':
             if self.mask is None:self.empty_mask()
             else:self.mask_ticket+=1
+            return
+        mapped = mode in anatomy.MODES
+        if mapped and (not ai_skin.ready() or not ai_skin.FACE_MODEL.is_file()):
+            self.auto_original = None
+            self.set_mask(Image.new('L',self.original.size,0),'Install / repair AI for face mapping')
+            self.failed_mask = self.mask_ticket
             return
         if not ai_skin.ready():
             # Keep the existing, explicitly labeled face-only fallback available.
@@ -417,11 +432,23 @@ class Studio:
             except Exception as e:
                 self.set_mask(Image.new('L',self.original.size,0),'Auto mask failed — local effects blocked'); self.failed_mask=self.mask_ticket; self.status.config(text=f'Auto mask: {e}')
             return
+        self.auto_original = None
         self.set_mask(Image.new('L',self.original.size,0),'AI skin detection in progress…'); ticket=self.mask_ticket
         self.pending_mask = ticket
-        image=self.original.copy(); gpu=self.prefer_gpu.get(); results=queue.Queue()
+        image=self.original
+        gpu=self.prefer_gpu.get()
+        results=queue.Queue()
+        cached = self.face_cache
         def work():
-            try:results.put((ai_skin.detect(image,mode=='Auto – Face Only',gpu),None))
+            try:
+                if mapped:
+                    if cached is not None and cached[0] is image and cached[1] == gpu:
+                        result = cached[2]
+                    else:
+                        result = ai_skin.map_faces(image,gpu)
+                else:
+                    result = ai_skin.detect(image,mode=='Auto – Face Only',gpu)
+                results.put((result,None))
             except Exception as e:results.put((None,str(e)))
         def poll():
             if ticket!=self.mask_ticket:return
@@ -431,7 +458,15 @@ class Studio:
             if err:
                 self.failed_mask = ticket
                 self.set_mask_status('AI mask failed — local effects blocked'); self.status.config(text='AI mask failed. See error dialog.'); messagebox.showerror('AI mask',err); return
-            m,backend=result; self.auto_original=m.copy(); self.set_mask(m,f'{mode} · {backend}' if m.getextrema()[1]>0 else 'No skin found — local effects blocked')
+            m,backend=result
+            if mapped:
+                self.face_cache = (image,gpu,result)
+                m = anatomy.select(m,mode,image.size)
+                if not m.getbbox():
+                    self.set_mask(m,'No mapped skin found — local effects blocked')
+                    self.failed_mask = self.mask_ticket
+                    return
+            self.auto_original=m.copy(); self.set_mask(m,f'{mode} · {backend}' if m.getextrema()[1]>0 else 'No skin found — local effects blocked')
             if show:self.show_mask.set(True); self.toggle_overlay()
         threading.Thread(target=work,daemon=True).start(); poll()
     def toggle_overlay(self):

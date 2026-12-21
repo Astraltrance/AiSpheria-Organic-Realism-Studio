@@ -6,6 +6,7 @@ from queue import Queue, Empty
 from pathlib import Path
 import json
 from dataclasses import asdict
+from .anatomy import MODES
 from .batch import BatchOptions, discover, run
 
 
@@ -21,7 +22,7 @@ def open_batch(studio):
             if p:v.set(p)
         ttk.Button(panel,text='Browse…',command=browse).grid(row=row,column=2)
     ttk.Label(panel,text='Preset').grid(row=2,column=0,sticky='w'); ttk.Combobox(panel,textvariable=preset,values=['Current settings']+list(studio.presets),state='readonly').grid(row=2,column=1,sticky='ew')
-    ttk.Label(panel,text='Mask').grid(row=3,column=0,sticky='w'); ttk.Combobox(panel,textvariable=mode,values=['Auto – All Skin','Auto – Face Only','Global'],state='readonly').grid(row=3,column=1,sticky='ew')
+    ttk.Label(panel,text='Mask').grid(row=3,column=0,sticky='w'); ttk.Combobox(panel,textvariable=mode,values=['Auto – All Skin','Auto – Face Only',*MODES,'Global'],state='readonly').grid(row=3,column=1,sticky='ew')
     ttk.Checkbutton(panel,text='Smart Adjust per image (replaces preset)',variable=smart).grid(row=4,column=0,columnspan=3,sticky='w')
     ttk.Label(panel,text='Smart intensity (%)').grid(row=5,column=0,sticky='w'); ttk.Scale(panel,from_=0,to=100,variable=intensity).grid(row=5,column=1,sticky='ew')
     ttk.Checkbutton(panel,text='CUDA render',variable=cuda).grid(row=6,column=0,sticky='w'); ttk.Checkbutton(panel,text='Prefer GPU mask',variable=gpu).grid(row=6,column=1,sticky='w')
@@ -64,6 +65,8 @@ def open_batch(studio):
             opts=BatchOptions(studio.settings() if preset.get()=='Current settings' else studio.presets[preset.get()],mode.get(),smart.get(),intensity.get()/100,cuda.get(),gpu.get())
             if opts.smart and opts.mode=='Global':raise ValueError('Smart Adjust needs a skin mask')
             from . import ai_skin
+            if opts.mode in MODES and (not ai_skin.ready() or not ai_skin.FACE_MODEL.is_file()):
+                raise ValueError('Install both models in Mask Tools first')
             if opts.mode=='Auto – All Skin' and not ai_skin.ready():raise ValueError('Install AI model first in Mask Tools')
         except Exception as exc:messagebox.showerror('Batch',str(exc),parent=win);return
         active=True; studio.busy=True; cancel.clear(); report=[]; start.configure(state='disabled'); report_button.configure(state='disabled'); close.configure(text='Cancel'); append(f'Starting {len(files)} images')

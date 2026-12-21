@@ -61,6 +61,56 @@ class TestUI(unittest.TestCase):
         for key in ('micro_detail','mid_detail','even_tone','adaptive_pores'):
             self.assertEqual(getattr(s.settings(),key),0)
 
+    def test_mapped_region_cache_and_manual_restore(self):
+        import time
+        import numpy as np
+        from unittest.mock import patch
+        s = self.studio
+        s.auto_on_open.set(False)
+        maps = {'Nose': np.full((32,32),90,'uint8'), 'Chin': np.full((32,32),180,'uint8')}
+        def select(mode):
+            s.mask_mode.set(mode)
+            s.auto_mask()
+            limit = time.monotonic()+3
+            while s.pending_mask == s.mask_ticket:
+                self.assertLess(time.monotonic(),limit)
+                self.root.update()
+                time.sleep(.01)
+        with TemporaryDirectory() as d, patch('app.ai_skin.ready',return_value=True), patch(
+                'app.ai_skin.FACE_MODEL') as model, patch('app.ai_skin.map_faces',return_value=(maps,'CPU')) as detect:
+            model.is_file.return_value = True
+            path=Path(d)/'input.png'
+            Image.new('RGB',(100,80),'tan').save(path)
+            s.open_path(path)
+            select('Nose')
+            self.assertEqual(s.mask.getextrema(),(90,90))
+            select('Chin')
+            detect.assert_called_once()
+            self.assertEqual(s.mask.getextrema(),(180,180))
+            s.modify_mask('invert')
+            self.assertEqual(s.mask.getextrema(),(75,75))
+            s.reset_mask()
+            self.assertEqual(s.mask.getextrema(),(180,180))
+            s.undo_mask()
+            self.assertEqual(s.mask.getextrema(),(75,75))
+            s.open_path(path)
+            select('Chin')
+            self.assertEqual(detect.call_count,2)
+
+    def test_missing_mapping_model_blocks_local_effect(self):
+        from unittest.mock import patch
+        s=self.studio
+        s.auto_on_open.set(False)
+        with TemporaryDirectory() as d, patch('app.ai_skin.FACE_MODEL') as model:
+            model.is_file.return_value=False
+            path=Path(d)/'input.png'
+            Image.new('RGB',(80,80),'tan').save(path)
+            s.open_path(path)
+            s.mask_mode.set('Protected face')
+            s.auto_mask()
+            self.assertEqual(s.failed_mask,s.mask_ticket)
+            self.assertIsNone(s.mask.getbbox())
+
     def test_preset_reset(self):
         s=self.studio; s.preset.set('Clear'); s.apply_preset(); s.values['texture'].set(91); s.slider_changed(); self.assertEqual(s.preset.get(),'Custom'); s.reset_preset(); self.assertEqual(s.preset.get(),'Clear'); self.assertEqual(s.settings(),PRESETS['Clear'])
     def test_drop_zoom(self):
