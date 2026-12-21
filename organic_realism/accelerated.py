@@ -1,7 +1,7 @@
 """Optional CUDA arithmetic; OpenCV remains the reference for Gaussian bands."""
 import weakref
 import numpy as np
-from .engine import Engine as CPU, blur, grain_mix
+from .engine import Engine as CPU, blur, grain_mix, light_gain
 
 class TensorRenderer:
     def __init__(self, engine, device):
@@ -12,6 +12,7 @@ class TensorRenderer:
         self.bands = self.noise = None
         self._fields = {}
         self.frequency = None
+        self.lighting = None
 
     def field(self, name, key, build, settings):
         if name not in self._fields or self._fields[name][0] != key:
@@ -53,7 +54,16 @@ class TensorRenderer:
             if s.skin_grain:
                 grain = self.field('grain',(s.grain_size,s.roughness),e.shaped_grain,s)
                 delta = delta + grain*(.035*s.skin_grain/100)*(4*y*(1-y)).clamp(0,1).sqrt()
-            if mask is not None: delta=delta*self.upload(mask).clamp(0,1)
+            weight_mask = self.upload(mask).clamp(0,1) if mask is not None else None
+            if s.gloss or s.rolloff or s.fill:
+                if self.lighting is None:
+                    self.lighting = tuple(map(self.upload,e.light_fields()))
+                gain = light_gain(self.lighting,s)
+                if weight_mask is not None:
+                    gain = gain*weight_mask
+                x = x*(1+gain[...,None])
+            if weight_mask is not None:
+                delta = delta*weight_mask
             out=(x+delta[...,None]).clamp(0,1)
             if s.grain:
                 # Explicit weighted sum avoids TF32 matmul precision changes.

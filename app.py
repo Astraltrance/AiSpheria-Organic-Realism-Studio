@@ -30,7 +30,7 @@ class Studio:
             pass
         except (OSError, ValueError, TypeError, OverflowError, RecursionError) as exc:
             self.preset_error = str(exc)
-        self.root=root; root.title('AiSpheria Organic Realism Studio 0.16.1 — Adaptive Studio'); root.geometry('1250x800'); root.minsize(850,560)
+        self.root=root; root.title('AiSpheria Organic Realism Studio 0.17.0 — Adaptive Studio'); root.geometry('1250x800'); root.minsize(850,560)
         self.original=None; self.engine=None; self.pending=None; self.tkimage=None; self.path=None; self.mask=None; self.preview_mask=None; self.busy=False
         self.base_preset="Realism Master"; self.applying=False; self.zoom=tk.StringVar(value="Fit"); self.full_engine=None; self.display_image=None; self.split=0.5; self.drag_split=False; self.before_display=None; self.after_display=None; self.image_origin=(0,0); self.brush_mode=tk.StringVar(value="Navigate"); self.brush_size=tk.DoubleVar(value=35); self.brush_last=None; self.gesture=None; self.clean_after=None; self.overlay_pending=None
         self.past, self.future = [], []
@@ -180,7 +180,8 @@ class Studio:
         s=Settings(**{k:v.get() for k,v in self.values.items()}); a=self.strength.get()/100
         return replace(s,texture=s.texture*a,dewax=s.dewax*a,grain=s.grain*a,highlights=s.highlights*a,fine=s.fine*a,contrast=s.contrast*a,sheen=s.sheen*a,organic=s.organic*a,skin_grain=s.skin_grain*a,
                        micro_detail=s.micro_detail*a,mid_detail=s.mid_detail*a,
-                       even_tone=s.even_tone*a,adaptive_pores=s.adaptive_pores*a)
+                       even_tone=s.even_tone*a,adaptive_pores=s.adaptive_pores*a,
+                       gloss=s.gloss*a,rolloff=s.rolloff*a,fill=s.fill*a)
     def reset_one(self,key):
         self.values[key].set(getattr(self.presets[self.base_preset],key)); self.slider_changed()
     def save_preset(self):

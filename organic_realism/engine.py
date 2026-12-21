@@ -25,6 +25,10 @@ class Settings:
     mid_detail: float = 0
     even_tone: float = 0
     adaptive_pores: float = 0
+    gloss: float = 0
+    rolloff: float = 0
+    fill: float = 0
+    glints: float = 85
 
 PRESETS = {
     'Neutral': Settings(0,4,0,0,100),
@@ -61,6 +65,18 @@ PRESETS['Frequency Soft Light'] = Settings(0,4,0,0,100,micro_detail=16,mid_detai
 PRESETS['Adaptive Skin Detail'] = Settings(0,4,0,0,100,micro_detail=24,mid_detail=14,even_tone=20,adaptive_pores=32)
 
 
+PRESETS['Natural Light'] = Settings(0,4,0,0,100,gloss=38,rolloff=22,fill=16)
+PRESETS['Soft Highlights'] = Settings(0,4,0,0,100,gloss=58,rolloff=46,glints=95)
+PRESETS['Backlit Portrait'] = Settings(0,4,0,0,100,gloss=18,rolloff=15,fill=50)
+
+
+def light_gain(fields, s):
+    """Fractional RGB gain shared by NumPy and Torch. Fields are bounded."""
+    gloss, shoulder, fill, glints = fields
+    reduction = gloss*(s.gloss*.01) + shoulder*(s.rolloff*.01)
+    return fill*(s.fill*.01) - reduction*(1-glints*(s.glints*.01))
+
+
 def grain_mix(s):
     """Fade from the original noise at default settings, without changing skin grain."""
     return min(1., abs(s.roughness-50)/25 + abs(s.grain_size-1)*2 + s.adaptive/50)
@@ -79,6 +95,7 @@ class Engine:
         self.y=luma(self.rgb); self.scale=scale; self.details={}; self.bands=None
         self.seed = seed
         self._frequency = None
+        self._lighting = None
         self._noise = None
         self._pores = self._grain = None
         self._pore_key = self._grain_key = None
@@ -108,6 +125,29 @@ class Engine:
             sheen=np.minimum(peak*1.6,.18)*weight*guard
             self.bands=(fine*guard,medium*guard,sheen)
         return self.bands
+
+    def light_fields(self):
+        """Estimate broad bright patches separately from sharp glints and edges."""
+        if self._lighting is None:
+            y = self.y
+            local = blur(y,2.4*self.scale)
+            surround = blur(y,18*self.scale)
+            excess = np.maximum(local-surround-.008,0)
+            # Suppress halos along abrupt changes of surface or background.
+            edge = cv2.magnitude(cv2.Sobel(local,cv2.CV_32F,1,0,scale=.125),
+                                 cv2.Sobel(local,cv2.CV_32F,0,1,scale=.125))
+            guard = 1/(1+(cv2.dilate(edge,np.ones((7,7),np.uint8))/.045)**4)
+            # Brighter, less saturated patches receive more attenuation.
+            chroma = self.rgb.max(axis=2)-self.rgb.min(axis=2)
+            gloss = (.48*excess/(.12+local))*guard/(1+(chroma/.45)**2)
+            gloss *= np.clip((local-.10)/.32,0,1)
+            shoulder = .16*np.clip((y-.55)/.45,0,1)**2
+            fill = .24*np.clip((.55-surround)/.45,0,1)**2
+            fill *= np.clip(1-2*np.maximum(y-local,0),0,1)
+            fill = np.minimum(fill,1-self.rgb.max(axis=2))
+            glints = np.clip((y-local-.025)/.12,0,1)
+            self._lighting = (np.minimum(gloss,.18),shoulder,fill,glints)
+        return self._lighting
 
     def frequency_bands(self):
         """Guard luminance bands at high-contrast boundaries and busy texture."""
@@ -191,6 +231,11 @@ class Engine:
             delta = delta + self.pores(s)*(.055*s.organic/100)
         if s.skin_grain:
             delta = delta + self.shaped_grain(s)*(.035*s.skin_grain/100)*np.sqrt(np.clip(4*y*(1-y),0,1))
+        if s.gloss or s.rolloff or s.fill:
+            gain = light_gain(self.light_fields(),s)
+            if mask is not None:
+                gain = gain*np.clip(mask,0,1)
+            x = x*(1+gain[...,None])
         if mask is not None: delta=delta*np.clip(mask,0,1)
         out=np.clip(x+delta[...,None] if np.ndim(delta) else x+delta,0,1)
         if s.grain:

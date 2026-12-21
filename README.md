@@ -10,6 +10,17 @@ Windows desktop editor for adjusting skin detail, highlights, sheen and grain in
 
 CPU processing works without PyTorch. CUDA requires a compatible PyTorch build installed in .venv and a supported NVIDIA driver. The optional Install AI action downloads MediaPipe, Pillow and the Google selfie segmentation model into a separate local environment and models directory. All Skin requires this model. Face Only can use the basic OpenCV detector when AI is unavailable.
 
+## Natural Light in 0.17.0
+
+Start with Protected face and Natural Light. Inspect the result with Split at 100%. Try Soft Highlights for a shiny forehead or Backlit Portrait for deep shadows.
+
+- **Broad shine** detects brighter patches relative to nearby skin. It reduces the effect around strong edges and saturated colors.
+- **Highlight roll-off** compresses the brightest tones progressively above 55% weighted RGB luminance.
+- **Shadow fill** raises darker regions with a common RGB multiplier while preserving zero black.
+- **Protect glints** reduces the effect of the first two controls on small, bright reflections. Switch to Professional to adjust it.
+
+The controls respect the current mask. Global grain remains independent. These are local tonal estimates in display RGB. They cannot reconstruct detail already clipped to white. Earlier presets disable the new treatment.
+
 ## Undo and Redo in 0.16.1
 
 Use the toolbar next to Open image, Ctrl+Z to undo and Ctrl+Y or Ctrl+Shift+Z to redo. History includes sliders, preset application, Smart Adjust and mask edits. Each drag or brush stroke counts as one step. History holds up to 50 steps including up to five full-size mask snapshots. Opening another image resets history. A new edit clears redo. Changes to exported files and saved presets are outside this history.
@@ -37,7 +48,7 @@ The engine uses Gaussian scales of 1.15, 4.5 and 16 original pixels, with gradie
 
 ## Output and updates
 
-Version 0.16.0 preserves PNG alpha on single and batch exports. Output is 8-bit RGB or RGBA. Original metadata, embedded color profiles and higher bit depths are not retained. Keep original files. Global grain also affects areas outside the mask.
+Version 0.17.0 preserves PNG alpha on single and batch exports. Output is 8-bit RGB or RGBA. Original metadata, embedded color profiles and higher bit depths are not retained. Keep original files. Global grain also affects areas outside the mask.
 
 Use **Full resolution in Fit** to render at export resolution before shrinking for display. This costs more time and memory. Turn it off to resume the fast 1200 px preview. Disable the mask overlay and select Processed when comparing with an export. The preview displays RGB without compositing alpha.
 

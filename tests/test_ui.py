@@ -169,6 +169,17 @@ class TestUI(unittest.TestCase):
             s.open_path(p)
             self.assertFalse(s.past or s.future)
 
+    def test_light_history_strength(self):
+        s=self.studio
+        s.preset.set('Soft Highlights')
+        s.apply_preset()
+        self.assertEqual(s.settings(),PRESETS['Soft Highlights'])
+        s.strength.set(0)
+        s.slider_changed()
+        self.assertEqual((s.settings().gloss,s.settings().rolloff),(0,0))
+        s.history_step()
+        self.assertEqual(s.settings(),PRESETS['Soft Highlights'])
+
     def test_preset_reset(self):
         s=self.studio; s.preset.set('Clear'); s.apply_preset(); s.values['texture'].set(91); s.slider_changed(); self.assertEqual(s.preset.get(),'Custom'); s.reset_preset(); self.assertEqual(s.preset.get(),'Clear'); self.assertEqual(s.settings(),PRESETS['Clear'])
     def test_drop_zoom(self):
