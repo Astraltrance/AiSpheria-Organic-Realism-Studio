@@ -1,12 +1,65 @@
 """Local, trusted release ZIP updater. Never extracts arbitrary paths."""
 from pathlib import Path, PurePosixPath
 import zipfile, shutil, tempfile, sys
-import hashlib, json, re, urllib.request
+import hashlib, json, os, re, subprocess, urllib.request
 ROOT=Path(__file__).resolve().parent
 ALLOWED={'RELEASE_NOTES.md','PERFORMANCE.md','app.py','START.bat','LAUNCH.bat','INSTALL.bat','UPDATE.bat','update.py','requirements.txt','README.md','AGENTS.md','CLAUDE.md','ARCHITECTURE.md','ROADMAP.md','TESTING.md','HANDOVER.md','PROJEKT.md','BILDBEHANDLING.md','HUDMASKERING.md','PRESETS.md','UTVECKLING.md'}
 REQUIRED = {'app.py','update.py','requirements.txt','START.bat','LAUNCH.bat','INSTALL.bat','UPDATE.bat'}
 REQUIRED.update('organic_realism/'+name+'.py' for name in
-                '__init__ accelerated ai_skin anatomy analysis batch batch_ui benchmark calibrate diagnostics engine image_io preset_io skin workspace'.split())
+                '__init__ accelerated ai_requirements ai_skin anatomy analysis batch batch_ui benchmark calibrate diagnostics engine image_io preset_io skin workspace'.split())
+
+# Public half of the release signing key, for example 'ssh-ed25519 AAAA...'. While empty, only the checksum is verified.
+# See "Signed releases" in README.md.
+SIGNING_KEY = ''
+SIGNING_NAMESPACE = 'organic-realism-studio'
+
+
+def verify_signature(path):
+    """With a configured key, require NAME.zip.sig made by that key. Protects even if the GitHub account is taken over."""
+    if not SIGNING_KEY:
+        return
+    signature = Path(str(path)+'.sig')
+    if not signature.is_file():
+        raise ValueError(f'Download {signature.name} from the release page to the same folder.')
+    tool = Path(os.environ.get('SystemRoot',r'C:\Windows'))/'System32'/'OpenSSH'/'ssh-keygen.exe' if os.name=='nt' else 'ssh-keygen'
+    with tempfile.TemporaryDirectory() as tmp, open(path,'rb') as archive:
+        signers = Path(tmp)/'signers'
+        signers.write_text(f'release {SIGNING_KEY}\n',encoding='utf-8')
+        try:
+            result = subprocess.run([str(tool),'-Y','verify','-f',str(signers),'-I','release','-n',SIGNING_NAMESPACE,
+                                     '-s',str(signature)],stdin=archive,capture_output=True,timeout=60)
+        except FileNotFoundError:
+            raise ValueError('Install the Windows feature "OpenSSH Client" to verify the release signature.')
+    if result.returncode:
+        raise ValueError('The release signature is not valid. Do not install this file.')
+
+
+def parse_version(notes):
+    match = re.match(r'# AiSpheria Organic Realism Studio (\d+)\.(\d+)\.(\d+)\s',notes)
+    return tuple(map(int,match.groups())) if match else None
+
+
+def installed_version(root=ROOT):
+    try:
+        return parse_version((Path(root)/'RELEASE_NOTES.md').read_text(encoding='utf-8'))
+    except OSError:
+        return None
+
+
+def archive_version(path):
+    with zipfile.ZipFile(path) as z:
+        for name in ('OrganicRealismStudio/RELEASE_NOTES.md','RELEASE_NOTES.md'):
+            if name in z.namelist():
+                with z.open(name) as notes:
+                    return parse_version(notes.read(2000).decode('utf-8','replace'))
+    return None
+
+
+def is_downgrade(path,root=ROOT):
+    """True for an older release, and for one whose version cannot be read."""
+    new,current = archive_version(path),installed_version(root)
+    return new is None or current is not None and new < current
+
 
 def official_digest(filename):
     """Read only public metadata for an exact release asset, never upload contents."""
@@ -74,6 +127,11 @@ if __name__=='__main__':
             else:
                 expected=simpledialog.askstring('Verify update','Enter the SHA-256 from the trusted release page:')
                 if not expected: sys.exit(0)
+            verify_signature(p)
+            if is_downgrade(p) and not messagebox.askyesno('Older version',
+                    'This release is older than the installed version, or its version is unknown. Older versions can have known security problems. Install anyway?',
+                    icon='warning',default='no'):
+                sys.exit(0)
             b=verified_install(p,expected)
             messagebox.showinfo('Updated',f'Backup: {b}\nStart LAUNCH.bat. If dependencies changed, run INSTALL.bat first.')
         except Exception as e: messagebox.showerror('Update failed',str(e)); sys.exit(1)

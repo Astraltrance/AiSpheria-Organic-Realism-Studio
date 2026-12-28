@@ -1,5 +1,5 @@
 """Sequential, cancellable batch processing. Never overwrite source or existing output."""
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from threading import Event
 import numpy as np
@@ -70,6 +70,21 @@ def save_unique(image, folder, stem):
             path.unlink(missing_ok=True); raise
         return path
     raise RuntimeError('No free output filename')
+
+
+def report_rows(results):
+    """Rows for a shareable report: file names only, since folders often contain the user name."""
+    rows=[]
+    for r in results:
+        row=asdict(r)
+        for field in ('source','output'):
+            full=row[field]
+            if not full: continue
+            name=Path(full).name
+            row['detail']=row['detail'].replace(repr(full)[1:-1],name).replace(full,name)
+            row[field]=name
+        rows.append(row)
+    return rows
 
 
 def run(folder, output, options, cancel=None, notify=lambda event:None):

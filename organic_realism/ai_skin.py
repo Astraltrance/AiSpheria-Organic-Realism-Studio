@@ -46,11 +46,28 @@ def run_command(args, timeout=600):
     return result.stdout.strip()
 
 
+def requirements():
+    from organic_realism.ai_requirements import LOCK
+    return LOCK
+
+
+def install_packages():
+    with tempfile.TemporaryDirectory(prefix='studio-ai-') as folder:
+        lock = Path(folder)/'requirements.txt'
+        lock.write_text(requirements(), encoding='utf-8')
+        run_command([PYTHON, '-m', 'pip', 'install', '--require-hashes', '-r', lock])
+
+
+def check_model(model, digest):
+    if hashlib.sha256(model.read_bytes()).hexdigest() != digest:
+        raise RuntimeError('Model checksum mismatch. Repair AI before continuing.')
+
+
 def setup():
     READY.unlink(missing_ok=True)
     if not PYTHON.is_file():
         run_command([sys.executable, '-m', 'venv', ENV])
-    run_command([PYTHON, '-m', 'pip', 'install', 'mediapipe==1.4.0', 'Pillow>=10'])
+    install_packages()
     MODEL.parent.mkdir(exist_ok=True)
     if not MODEL.exists() or hashlib.sha256(MODEL.read_bytes()).hexdigest() != SHA256:
         tmp = MODEL.with_suffix('.download')
@@ -111,6 +128,7 @@ def detect(image, face_only=False, gpu=False):
     import numpy as np
     if not ready():
         raise RuntimeError('Install AI skin model first')
+    check_model(MODEL, SHA256)
     with tempfile.TemporaryDirectory(prefix='studio-mask-') as d:
         src, dst = Path(d)/'input.png', Path(d)/'labels.png'
         small = image.copy(); small.thumbnail((1024,1024)); small.save(src)
@@ -145,8 +163,7 @@ def map_faces(image, gpu=False):
     if not ready() or not FACE_MODEL.is_file():
         raise RuntimeError('Use Mask Tools → Install / repair AI to install both models.')
     for model,digest in ((MODEL,SHA256),(FACE_MODEL,FACE_HASH)):
-        if hashlib.sha256(model.read_bytes()).hexdigest() != digest:
-            raise RuntimeError('Model checksum mismatch. Repair AI before continuing.')
+        check_model(model, digest)
     with tempfile.TemporaryDirectory(prefix='studio-map-') as folder:
         src,dst,points = [Path(folder)/name for name in ('input.png','labels.png','points.json')]
         small = image.copy()

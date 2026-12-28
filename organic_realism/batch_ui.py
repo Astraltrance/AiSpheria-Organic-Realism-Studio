@@ -5,9 +5,8 @@ from threading import Thread, Event
 from queue import Queue, Empty
 from pathlib import Path
 import json
-from dataclasses import asdict
 from .anatomy import MODES
-from .batch import BatchOptions, discover, run
+from .batch import BatchOptions, discover, run, report_rows
 
 
 def open_batch(studio):
@@ -50,7 +49,7 @@ def open_batch(studio):
                 elif e[0]=='result':
                     r=e[1]; append(f'{Path(r.source).name}: {r.status} — {r.detail}'+(f' → {Path(r.output).name}' if r.output else '')); progress.step(1)
                 elif e[0]=='done':
-                    rows,total,stopped=e[1]; report=[asdict(r) for r in rows]; saved=sum(r.status=='saved' for r in rows); status.set(f'{"Cancelled" if stopped else "Finished"}: {saved} saved, {len(rows)-saved} failed, {total-len(rows)} unprocessed'); finish(); return
+                    rows,total,stopped=e[1]; report=report_rows(rows); saved=sum(r.status=='saved' for r in rows); status.set(f'{"Cancelled" if stopped else "Finished"}: {saved} saved, {len(rows)-saved} failed, {total-len(rows)} unprocessed'); finish(); return
                 elif e[0]=='error': status.set('Batch failed'); append(e[1]); finish(); return
         except Empty: win.after(60,poll)
     def finish():
