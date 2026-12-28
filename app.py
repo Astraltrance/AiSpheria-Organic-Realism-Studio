@@ -14,7 +14,7 @@ from organic_realism import Settings, PRESETS
 from organic_realism.accelerated import Engine
 from organic_realism.skin import detect_skin
 from organic_realism import ai_skin, anatomy
-from organic_realism.image_io import read_image, output_image, save_png
+from organic_realism.image_io import read_image, read_mask, output_image, save_png
 from organic_realism.preset_io import parse_presets
 
 class Studio:
@@ -357,7 +357,7 @@ class Studio:
         p=filedialog.askopenfilename();
         if not p:return
         try:
-            m=Image.open(p).convert('L');
+            m=read_mask(p)
             if m.size!=self.original.size: raise ValueError('Mask must match original image dimensions')
             self.remember_mask(); self.mask_mode.set('Manual'); self.set_mask(m,'External mask'); self.show_mask.set(True); self.schedule()
         except Exception as e: messagebox.showerror('Mask failed',str(e))

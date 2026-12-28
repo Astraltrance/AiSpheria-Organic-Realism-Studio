@@ -3,9 +3,9 @@ import argparse
 import json
 import cv2
 import numpy as np
-from PIL import Image, ImageOps
+from PIL import ImageOps
 from organic_realism.engine import Engine, PRESETS
-from organic_realism.image_io import output_image
+from organic_realism.image_io import open_image, output_image
 
 
 def mask_scores(prediction, reference):
@@ -43,7 +43,7 @@ def compare(source, target, mask=None):
 
 
 def load(path,mode):
-    with Image.open(path) as im:
+    with open_image(path) as im:
         return np.asarray(ImageOps.exif_transpose(im).convert(mode))
 
 

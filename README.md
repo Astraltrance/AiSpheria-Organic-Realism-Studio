@@ -70,7 +70,19 @@ Version 0.19.0 preserves PNG alpha on single and batch exports. Output is 8-bit 
 
 Use **Full resolution in Fit** to render at export resolution before shrinking for display. This costs more time and memory. Turn it off to resume the fast 1200 px preview. Disable the mask overlay and select Processed when comparing with an export. The preview displays RGB without compositing alpha.
 
-For updates, close other instances and use the named Studio ZIP from Releases. Keep its original filename. Version 0.13.2 asks for the SHA-256 from the release page. Version 0.14.0 also offers an online check against the official GitHub release digest before installation. This checks file integrity and depends on the authenticity of that page. Back up your installation first. Run INSTALL.bat again if requirements have changed.
+For updates, close other instances and use the named Studio ZIP from Releases. Keep its original filename. Version 0.13.2 asks for the SHA-256 from the release page. Version 0.14.0 also offers an online check against the official GitHub release digest before installation. This checks file integrity and depends on the authenticity of that page. Back up your installation first. Run INSTALL.bat again if requirements have changed. The updater asks before installing an older version.
+
+Images are read as PNG, JPEG, WebP or TIFF based on their contents, up to 80 megapixels. Change `MAX_PIXELS` in `organic_realism/image_io.py` if you need more and have the memory for it.
+
+### Signed releases
+
+The checksum comes from the same GitHub account as the ZIP. A signature also protects users if that account is taken over. It is off until the maintainer adds a key:
+
+1. Create a key on your own computer and choose a strong passphrase: `ssh-keygen -t ed25519 -f studio-release`. Keep the file `studio-release` offline and never commit it.
+2. Paste the contents of `studio-release.pub` into `SIGNING_KEY` in `update.py`.
+3. For each release, run `ssh-keygen -Y sign -f studio-release -n organic-realism-studio NAME.zip` and upload `NAME.zip.sig` next to the ZIP.
+
+From then on the updater rejects releases without a valid signature.
 
 ## Verification
 
